@@ -1,0 +1,1157 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Antinight">
+<meta name="theme-color" content="#1E1B4B">
+<title>Antinight Tabelle</title>
+<!-- Eigenständige Seite: läuft in jedem Browser. Daten liegen als JSON-Dateien im Ordner Daten/ des eigenen GitHub-Repositorys. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800&family=Exo+2:wght@400;500;600;700&family=Share+Tech+Mono&display=swap">
+<style>
+/* Layout: Tabellenkalkulation. Oben Abteilungs-Reiter, Werkzeugleiste und Bearbeitungsleiste, Mitte das Zellraster, unten die Blatt-Reiter. Antinight-Farben: Violett über Blau bis Grün. */
+:root {
+  --bg: #F2F4FA; --cell: #FFFFFF; --head: #E8EAF6; --fg: #161A33; --muted: #5A6082; --line: #D5D9EC; --accent: #6A4CE0; --accent-soft: #ECE8FD; --gruen: #0E9F76; --night: #1E1B4B; --night-ink: #EEF0FF; --danger: #C2264B;
+  --sel: rgba(106, 76, 224, 0.13);
+  --rahmen: #161A33;
+  --m-violett: #E6DEFF; --m-blau: #DCE8FF; --m-tuerkis: #D3F4F8; --m-gruen: #D5F5E6; --m-rot: #FFE0E6; --m-grau: #E7E9F0;
+  --verlauf: linear-gradient(90deg, #8B5CF6, #3B82F6, #06B6D4, #10B981);
+  --font-display: "Orbitron", "Exo 2", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Exo 2", "Segoe UI", system-ui, sans-serif;
+  --font-data: "Share Tech Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: #0D0F1F; --cell: #13162B; --head: #1B1F3A; --fg: #E7E9F7; --muted: #9AA0C3; --line: #2A2F52; --accent: #A08BFF; --accent-soft: #251F4A; --gruen: #34D399; --night: #0A0A1A; --night-ink: #E7E9F7; --danger: #FF8FA3; --sel: rgba(160, 139, 255, 0.18); --rahmen: #E7E9F7;
+    --m-violett: #3A2E73; --m-blau: #1E3566; --m-tuerkis: #134650; --m-gruen: #164433; --m-rot: #5A2232; --m-grau: #2A2F45; color-scheme: dark; }
+}
+:root[data-theme="dark"] { --rahmen: #E7E9F7; --bg: #0D0F1F; --cell: #13162B; --head: #1B1F3A; --fg: #E7E9F7; --muted: #9AA0C3; --line: #2A2F52; --accent: #A08BFF; --accent-soft: #251F4A; --gruen: #34D399; --night: #0A0A1A; --night-ink: #E7E9F7; --danger: #FF8FA3; --sel: rgba(160, 139, 255, 0.18);
+  --m-violett: #3A2E73; --m-blau: #1E3566; --m-tuerkis: #134650; --m-gruen: #164433; --m-rot: #5A2232; --m-grau: #2A2F45; color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 14px; overflow: hidden; }
+.app { height: 100%; display: flex; flex-direction: column; }
+.band { padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); }
+.oben { background: var(--night); color: var(--night-ink); padding-block: 10px 0; display: flex; flex-direction: column; gap: 8px; border-bottom: 3px solid transparent; border-image: var(--verlauf) 1; }
+.titelzeile { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+h1 { font-family: var(--font-display); font-weight: 800; font-size: 1rem; margin: 0; letter-spacing: 0.08em; text-transform: uppercase; }
+h1 span { background: var(--verlauf); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.status { font-size: 0.75rem; opacity: 0.75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.status.fehler { color: var(--danger); opacity: 1; }
+.seiten { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.seiten button { font: 600 0.9rem var(--font-body); letter-spacing: 0.02em; background: transparent; color: var(--night-ink); opacity: 0.7; border: 0; border-radius: 8px 8px 0 0; padding: 8px 14px; cursor: pointer; white-space: nowrap; }
+.seiten button[aria-selected="true"] { background: var(--bg); color: var(--fg); opacity: 1; }
+.werkzeuge { display: flex; gap: 4px; overflow-x: auto; padding-block: 8px 0; scrollbar-width: thin; align-items: center; }
+.werkzeuge .trenn { width: 1px; align-self: stretch; background: var(--line); margin: 2px 4px; flex: none; }
+.wz { font: 500 0.82rem var(--font-body); background: var(--cell); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; cursor: pointer; white-space: nowrap; flex: none; }
+.wz:hover { border-color: var(--accent); }
+.wz.an { background: var(--accent); color: #FFFFFF; border-color: var(--accent); }
+.wz.fett { font-weight: 800; } .wz.stil { min-width: 34px; font-family: var(--font-display); }
+.farben { display: flex; gap: 4px; flex: none; }
+.farbe { width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--line); cursor: pointer; padding: 0; flex: none; }
+.farbe.keine { background: var(--cell); position: relative; overflow: hidden; }
+.farbe.keine::after { content: ""; position: absolute; left: -4px; right: -4px; top: 50%; height: 2px; background: var(--danger); transform: rotate(-45deg); }
+.leiste { display: flex; align-items: stretch; gap: 8px; padding-block: 8px; border-bottom: 1px solid var(--line); }
+.adresse { font: 0.85rem var(--font-data); min-width: 64px; padding: 0 6px; display: flex; align-items: center; justify-content: center; background: var(--cell); border: 1px solid var(--line); border-radius: 6px; color: var(--muted); white-space: nowrap; }
+#inhalt { flex: 1; min-width: 0; font: 400 16px var(--font-body); color: var(--fg); background: var(--cell); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+.panel { display: flex; flex-direction: column; gap: 8px; padding-block: 8px; border-bottom: 1px solid var(--line); }
+.panel textarea { font: 15px var(--font-data); color: var(--fg); background: var(--cell); border: 1px solid var(--line); border-radius: 6px; padding: 8px; min-height: 90px; width: 100%; resize: vertical; }
+.panel p { margin: 0; font-size: 0.82rem; color: var(--muted); }
+.panel .reihe { display: flex; gap: 6px; flex-wrap: wrap; }
+.raster-box { flex: 1; min-height: 0; overflow: auto; background: var(--cell); overscroll-behavior: contain; }
+table { border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+th { background: var(--head); color: var(--muted); font: 0.78rem var(--font-data); text-align: center; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); user-select: none; -webkit-user-select: none; cursor: pointer; }
+thead th { position: sticky; top: 0; z-index: 3; height: 26px; }
+thead th.ecke { left: 0; z-index: 4; }
+tbody th { position: sticky; left: 0; z-index: 2; }
+th.an { background: var(--accent-soft); color: var(--accent); }
+td { padding: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); height: 30px; position: relative; }
+td::after { content: ""; position: absolute; top: -1px; left: -1px; right: -1px; bottom: -1px; pointer-events: none; z-index: 1; border-style: solid; border-color: var(--rahmen); border-width: var(--ro, 0) var(--rr, 0) var(--ru, 0) var(--rl, 0); }
+td.sel { box-shadow: inset 0 0 0 999px var(--sel); }
+td[data-f="violett"] { background: var(--m-violett); } td[data-f="blau"] { background: var(--m-blau); } td[data-f="tuerkis"] { background: var(--m-tuerkis); }
+td[data-f="gruen"] { background: var(--m-gruen); } td[data-f="rot"] { background: var(--m-rot); } td[data-f="grau"] { background: var(--m-grau); }
+td input { display: block; width: 100%; height: 100%; border: 0; background: transparent; color: var(--fg); font: 400 16px var(--font-body); padding: 0 6px; font-variant-numeric: tabular-nums; }
+td.b input { font-weight: 700; }
+td.u input { text-decoration: underline; } td.s input { text-decoration: line-through; } td.u.s input { text-decoration: underline line-through; }
+.wz.u { text-decoration: underline; } .wz.s { text-decoration: line-through; }
+td.zahl input { text-align: right; }
+td.fehler input { color: var(--danger); }
+td input:focus { outline: 2px solid var(--accent); outline-offset: -2px; position: relative; z-index: 1; }
+.flaeche { position: relative; width: max-content; }
+.rahmen-auswahl, .rahmen-ziel, .rahmen-kopie { position: absolute; pointer-events: none; z-index: 1; }
+.rahmen-auswahl { border: 2px solid var(--accent); }
+.rahmen-auswahl .kante { position: absolute; pointer-events: auto; cursor: move; touch-action: none; }
+.rahmen-auswahl .kante.o { top: -4px; left: 0; right: 0; height: 6px; } .rahmen-auswahl .kante.u { bottom: -4px; left: 0; right: 0; height: 6px; }
+.rahmen-auswahl .kante.l { left: -4px; top: 0; bottom: 0; width: 6px; } .rahmen-auswahl .kante.r { right: -4px; top: 0; bottom: 0; width: 6px; }
+.rahmen-auswahl .griff { position: absolute; right: -13px; bottom: -13px; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #FFFFFF; font-size: 13px; line-height: 24px; text-align: center; pointer-events: auto; cursor: move; touch-action: none; box-shadow: 0 1px 4px rgba(0,0,0,0.3); user-select: none; -webkit-user-select: none; }
+.rahmen-ziel { border: 2px dashed var(--gruen); background: var(--sel); }
+.rahmen-kopie { border: 2px dashed var(--accent); }
+@media (prefers-reduced-motion: no-preference) { .rahmen-kopie { animation: ameisen 1s linear infinite; } }
+@keyframes ameisen { 50% { border-color: var(--gruen); } }
+.mehr { padding: 10px; display: flex; gap: 8px; }
+.knopf { font: 500 0.85rem var(--font-body); background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+.knopf.haupt { background: var(--accent); color: #FFFFFF; border-color: var(--accent); }
+.knopf.weg { color: var(--danger); border-color: var(--danger); }
+button:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.unten { background: var(--head); border-top: 1px solid var(--line); padding-block: 0 calc(env(safe-area-inset-bottom, 0px)); display: flex; align-items: stretch; gap: 6px; min-height: 42px; }
+.blaetter { display: flex; gap: 2px; overflow-x: auto; flex: 1; min-width: 0; scrollbar-width: none; }
+.blaetter button { font: 500 0.85rem var(--font-body); border: 0; background: transparent; color: var(--muted); padding: 0 14px; cursor: pointer; white-space: nowrap; border-top: 3px solid transparent; }
+.blaetter button[aria-selected="true"] { background: var(--cell); color: var(--fg); font-weight: 600; border-image: var(--verlauf) 1; }
+.blaetter .plus { color: var(--gruen); font-size: 1.2rem; padding: 0 12px; }
+.blattmenue { display: flex; align-items: center; gap: 6px; padding-block: 6px; flex-wrap: wrap; }
+.blattmenue input { font: 400 16px var(--font-body); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; width: 150px; background: var(--cell); color: var(--fg); }
+.leer { padding: 40px 16px; text-align: center; color: var(--muted); }
+.leer strong { display: block; color: var(--fg); margin-bottom: 6px; }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(56px + env(safe-area-inset-bottom, 0px)); background: var(--night); color: var(--night-ink); padding: 8px 14px; border-radius: 8px; font-size: 0.88rem; z-index: 10; max-width: calc(100% - 32px); }
+.toast.fehler { background: var(--danger); color: #FFFFFF; }
+.rechts { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.zahnrad { background: transparent; border: 0; color: var(--night-ink); opacity: 0.75; font-size: 1.05rem; cursor: pointer; padding: 2px 4px; flex: none; }
+.zahnrad:hover { opacity: 1; }
+.einstellungen { background: var(--cell); }
+.einstellungen label { display: flex; flex-direction: column; gap: 3px; font-size: 0.82rem; color: var(--muted); max-width: 520px; }
+.einstellungen input { font: 400 16px var(--font-data); color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+.einstellungen ol { margin: 0; padding-left: 20px; font-size: 0.82rem; color: var(--muted); max-width: 70ch; }
+.einstellungen strong { color: var(--fg); }
+#ein-meldung { color: var(--danger); }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="oben band">
+    <div class="titelzeile">
+      <h1>Antinight <span>Tabelle</span></h1>
+      <div class="rechts"><div class="status" id="status">Verbinde …</div><button class="zahnrad" id="zahnrad" type="button" title="Verbindung zu GitHub" aria-label="Verbindung zu GitHub">⚙</button></div>
+    </div>
+    <div class="seiten" id="seiten" role="tablist" aria-label="Abteilungen"></div>
+  </div>
+  <div class="werkzeuge band" id="werkzeuge" role="toolbar" aria-label="Werkzeuge">
+    <button class="wz" data-a="rueck" title="Zurück (Strg+Z)">↶ Zurück</button>
+    <button class="wz" data-a="vor" title="Vorwärts (Strg+Y)">↷ Vorwärts</button>
+    <span class="trenn"></span>
+    <button class="wz" data-a="bereich" id="wz-bereich" title="Zum Markieren: erste Zelle antippen, dann die letzte">Markieren</button>
+    <button class="wz stil fett" data-a="stil" data-s="b" title="Fett (Strg+B)" aria-label="Fett">B</button>
+    <button class="wz stil u" data-a="stil" data-s="u" title="Unterstrichen (Strg+U)" aria-label="Unterstrichen">U</button>
+    <button class="wz stil s" data-a="stil" data-s="s" title="Durchgestrichen (Strg+5)" aria-label="Durchgestrichen">S</button>
+    <span class="farben" aria-label="Markierungsfarbe">
+      <button class="farbe" data-a="farbe" data-f="violett" style="background:var(--m-violett)" title="Violett" aria-label="Violett"></button>
+      <button class="farbe" data-a="farbe" data-f="blau" style="background:var(--m-blau)" title="Blau" aria-label="Blau"></button>
+      <button class="farbe" data-a="farbe" data-f="tuerkis" style="background:var(--m-tuerkis)" title="Türkis" aria-label="Türkis"></button>
+      <button class="farbe" data-a="farbe" data-f="gruen" style="background:var(--m-gruen)" title="Grün" aria-label="Grün"></button>
+      <button class="farbe" data-a="farbe" data-f="rot" style="background:var(--m-rot)" title="Rot" aria-label="Rot"></button>
+      <button class="farbe" data-a="farbe" data-f="grau" style="background:var(--m-grau)" title="Grau" aria-label="Grau"></button>
+      <button class="farbe keine" data-a="farbe" data-f="" title="Keine Farbe" aria-label="Keine Farbe"></button>
+    </span>
+    <button class="wz" data-a="rahmenWahl" title="Rahmen um die markierten Zellen">▦ Rahmen</button>
+    <span class="trenn"></span>
+    <button class="wz" data-a="kopieren" title="Kopieren (Strg+C)">Kopieren</button>
+    <button class="wz" data-a="ausschneiden" title="Ausschneiden (Strg+X)">Ausschneiden</button>
+    <button class="wz" data-a="einsetzenAblage" title="Kopierte oder ausgeschnittene Zellen einfügen (Strg+V)">Einfügen</button>
+    <button class="wz" data-a="einfuegen" title="Tabelle einfügen (oder Strg+V in einer Zelle)">Tabelle einfügen</button>
+    <button class="wz" data-a="leeren" title="Inhalt löschen (Entf)">Leeren</button>
+    <span class="trenn"></span>
+    <button class="wz" data-a="summe" title="Summe unter die Markierung setzen">Σ Summe</button>
+    <button class="wz" data-a="auf" title="Markierte Zeilen aufsteigend sortieren">Sortieren A→Z</button>
+    <button class="wz" data-a="ab" title="Markierte Zeilen absteigend sortieren">Z→A</button>
+    <span class="trenn"></span>
+    <button class="wz" data-a="zellenPlus" title="Zellen, Zeilen oder Spalten einfügen">+ Zellen einfügen</button>
+    <button class="wz" data-a="zellenMinus" title="Zellen, Zeilen oder Spalten löschen">− Zellen löschen</button>
+    <button class="wz" data-a="breiter" title="Spalte breiter">↔ Breiter</button>
+    <button class="wz" data-a="schmaler" title="Spalte schmaler">→← Schmaler</button>
+  </div>
+  <div class="panel band einstellungen" id="einstellungen" hidden>
+    <p><strong>Verbindung zu deinem Repository</strong> (einmal pro Gerät). Die Tabelle speichert in die Dateien im Ordner <code>Daten/</code>.</p>
+    <label>Repository (Benutzer/Name)<input id="ein-repo" placeholder="Benutzer/ki" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <label>Branch<input id="ein-branch" placeholder="main" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <label>Zugangsschlüssel<input id="ein-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <ol>
+      <li>Auf GitHub: Settings → Developer settings → Personal access tokens → <strong>Fine-grained tokens</strong> → Generate new token.</li>
+      <li>Repository access: <strong>Only select repositories</strong> → dein Repository.</li>
+      <li>Permissions → Repository permissions → <strong>Contents: Read and write</strong>. Sonst nichts.</li>
+      <li>Schlüssel hier einfügen. Er bleibt nur in diesem Browser gespeichert.</li>
+    </ol>
+    <p id="ein-meldung" role="status"></p>
+    <div class="reihe"><button class="knopf haupt" id="ein-ok" type="button">Verbinden</button><button class="knopf" id="ein-zu" type="button">Schließen</button><button class="knopf weg" id="ein-abmelden" type="button" hidden>Schlüssel von diesem Gerät entfernen</button></div>
+  </div>
+  <div class="panel band" id="wahl" hidden>
+    <p id="wahl-titel"></p>
+    <div class="reihe" id="wahl-knoepfe"></div>
+  </div>
+  <div class="panel band" id="panel" hidden>
+    <p>Tabelle aus Excel, Numbers, einer Webseite oder Text hier einfügen (lange drücken → Einfügen). Sie wird ab Zelle <strong id="panel-ziel">A1</strong> eingesetzt.</p>
+    <textarea id="panel-text" aria-label="Tabelle zum Einfügen"></textarea>
+    <div class="reihe"><button class="knopf haupt" id="panel-ok" type="button">Übernehmen</button><button class="knopf" id="panel-zu" type="button">Abbrechen</button></div>
+  </div>
+  <div class="leiste band">
+    <div class="adresse" id="adresse">–</div>
+    <input id="inhalt" placeholder="Zelle antippen und schreiben, Formeln mit =" aria-label="Inhalt der Zelle" autocomplete="off">
+  </div>
+  <div class="raster-box" id="raster-box"></div>
+  <div class="unten band">
+    <div class="blaetter" id="blaetter" role="tablist" aria-label="Blätter"></div>
+    <div class="blattmenue" id="blattmenue"></div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+const STANDARD = [{ name: "Tabelle" }]; // Platzhalter bis zum Laden; die echten Reiter stehen in Daten/system/abteilungen.json
+const SPALTEN = 26, BREITE = 120, KOPF = 44;
+const $ = (id) => document.getElementById(id);
+const bu = (c) => String.fromCharCode(65 + c);
+const schl = (c, r) => bu(c) + r;
+const zerleg = (k) => { const m = /^([A-Z])(\d+)$/.exec(k); return m ? { c: m[1].charCodeAt(0) - 65, r: Number(m[2]) } : null; };
+
+let db = null, abteilungen = STANDARD, seite = STANDARD[0].name, blattId = null, bereit = false;
+const blaetter = {}, abos = {}, offen = {}, unterwegs = {}, ketten = {}, zeitgeber = {}, verlauf = {}, vorwaerts = {};
+let inputs = {}, tds = {}, anker = null, ende = null, bereichModus = false, ziehen = false, menueModus = "zu", gemerkt = false, nurLesen = false;
+
+try { const s = JSON.parse(localStorage.getItem("ort") || "{}"); if (s.seite) seite = s.seite; if (s.blatt) blattId = s.blatt; } catch (e) {}
+const merkeOrt = () => { try { localStorage.setItem("ort", JSON.stringify({ seite, blatt: blattId })); } catch (e) {} };
+
+function el(tag, attrs, ...kinder) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v);
+  }
+  for (const k of kinder) if (k != null) e.append(k);
+  return e;
+}
+let toastZeit;
+function toast(text, fehler) { const t = $("toast"); t.textContent = text; t.className = "toast" + (fehler ? " fehler" : ""); t.hidden = false; clearTimeout(toastZeit); toastZeit = setTimeout(() => { t.hidden = true; }, 2800); }
+function status(text, fehler) { const s = $("status"); s.textContent = text; s.className = "status" + (fehler ? " fehler" : ""); }
+const gespeichert = () => { if (!GH.beschaeftigt()) status("Gespeichert · " + new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })); };
+
+/* ---------- Speicher: GitHub-Repository, Ordner Daten/ ----------
+   Jedes Blatt ist eine JSON-Datei, Daten/abteilungen/<Abteilung>/blaetter/<Blatt>.json.
+   Die Seite liest und schreibt diese Dateien über die GitHub-Schnittstelle. Dieselben Dateien lesen und schreiben auch die KIs.
+   Änderungen werden kurz gesammelt und dann als eine Version (Commit) gespeichert. Ändert jemand anderes dieselbe Datei
+   gleichzeitig, wird der neueste Stand geholt und die eigene Änderung darauf angewendet: Nichts geht verloren. */
+const VERBINDUNG = "antinight-github";
+const GH = (() => {
+  const API = "https://api.github.com", ORDNER = "Daten/", WARTEN = 1500, ABFRAGE = 20000;
+  let cfg = null, etag = null, stand = null, geladen = false, gestoppt = false;
+  const fern = {};          // Pfad -> { sha, data }: Stand auf GitHub
+  const warte = {};         // Pfad -> { ops, t }: noch nicht gesendete Änderungen
+  const sendet = {};        // Pfad -> ops: gerade unterwegs
+  const kette = {};         // Pfad -> Promise: Schreiben pro Datei nacheinander
+  const ersetzt = {};       // Pfad -> Set alter shas, die durch eigenes Schreiben überholt sind
+  const geschrieben = {};   // Pfad -> Zeitpunkt des letzten eigenen Schreibens
+  const hoerer = new Set();
+
+  const istObj = (v) => v && typeof v === "object" && !Array.isArray(v);
+  const kopie = (v) => v == null ? v : JSON.parse(JSON.stringify(v));
+  function mischen(a, b) {
+    const out = istObj(a) ? { ...a } : {};
+    for (const [k, v] of Object.entries(b || {})) out[k] = istObj(v) ? mischen(out[k], v) : v;
+    return out;
+  }
+  function anwenden(d, op) { return op.art === "set" ? kopie(op.data) : op.art === "del" ? null : mischen(d, op.data); }
+  /* Leere Zellen und leere Formate nicht speichern, damit die Dateien klein und lesbar bleiben */
+  function sauber(d) {
+    const out = { ...d };
+    if (istObj(d.zellen)) { out.zellen = {}; for (const [k, v] of Object.entries(d.zellen)) if (v !== "" && v != null) out.zellen[k] = v; }
+    if (istObj(d.format)) {
+      out.format = {};
+      for (const [k, f] of Object.entries(d.format)) {
+        if (!istObj(f)) continue;
+        // Ganz leere Formate entfernen, sonst unverändert lassen (keine unnötigen Änderungen in der Datei)
+        const belegt = Object.entries(f).some(([x, y]) => x === "ra" ? istObj(y) && Object.values(y).some(Boolean) : !!y);
+        if (belegt) out.format[k] = f;
+      }
+    }
+    return out;
+  }
+  /* Gleiche Schreibweise wie die übrigen Dateien: Schlüssel sortiert, Einrückung 1 */
+  function text(v) {
+    const ord = (x) => Array.isArray(x) ? x.map(ord) : istObj(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, ord(x[k])])) : x;
+    return JSON.stringify(ord(v), null, 1) + "\n";
+  }
+  function b64aus(s) { const bin = atob(String(s).replace(/\s/g, "")); return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))); }
+  function b64ein(s) { const u = new TextEncoder().encode(s); let bin = ""; for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(bin); }
+  const datei = (p) => (ORDNER + p + ".json").split("/").map(encodeURIComponent).join("/");
+  const titel = (p) => p.replace(/^abteilungen\//, "").replace("/blaetter/", " / ");
+
+  class GHFehler extends Error { constructor(code, text) { super(text); this.code = code; } }
+  async function api(method, url, body, extra) {
+    let r;
+    try {
+      r = await fetch(API + url, { method, cache: "no-store", headers: { Authorization: "Bearer " + cfg.token, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", ...(body ? { "Content-Type": "application/json" } : {}), ...(extra || {}) }, body: body ? JSON.stringify(body) : undefined });
+    } catch (e) { throw new GHFehler("netz", "Keine Verbindung"); }
+    if (r.status === 401) throw new GHFehler("schluessel", "Zugangsschlüssel ungültig oder abgelaufen");
+    if (r.status === 403 && r.headers.get("x-ratelimit-remaining") === "0") throw new GHFehler("limit", "Zu viele Anfragen, gleich geht es weiter");
+    return r;
+  }
+
+  /* Alles neu einlesen, was sich auf GitHub geändert hat (KIs, andere Geräte) */
+  let laeuft = null;
+  function abgleichen() { if (!laeuft) laeuft = abgleichenJetzt().finally(() => { laeuft = null; }); return laeuft; }
+  async function abgleichenJetzt() {
+    const start = Date.now();
+    // Erst nur den aktuellen Stand des Branches fragen: Ist er unverändert, antwortet GitHub mit 304 und zählt nichts
+    const r = await api("GET", `/repos/${cfg.repo}/git/ref/heads/${cfg.branch.split("/").map(encodeURIComponent).join("/")}`, null, etag ? { "If-None-Match": etag } : null);
+    if (r.status === 304) return;
+    if (r.status === 404) throw new GHFehler("repo", "Branch „" + cfg.branch + "“ nicht gefunden");
+    if (!r.ok) throw new GHFehler("netz", "GitHub antwortet nicht (" + r.status + ")");
+    const commit = (await r.json()).object.sha;
+    if (commit === stand) { etag = r.headers.get("ETag"); return; }
+    const t = await api("GET", `/repos/${cfg.repo}/git/trees/${commit}?recursive=1`);
+    if (!t.ok) throw new GHFehler("netz", "GitHub antwortet nicht (" + t.status + ")");
+    const baum = await t.json();
+    const jetzt = {};
+    for (const e of baum.tree || []) if (e.type === "blob" && e.path.startsWith(ORDNER) && e.path.endsWith(".json")) jetzt[e.path.slice(ORDNER.length, -5)] = e.sha;
+    let neu = false;
+    await Promise.all(Object.entries(jetzt).map(async ([p, sha]) => {
+      if ((fern[p] && fern[p].sha === sha) || (ersetzt[p] && ersetzt[p].has(sha))) return;
+      const b = await api("GET", `/repos/${cfg.repo}/git/blobs/${sha}`);
+      if (!b.ok) throw new GHFehler("netz", "Datei nicht lesbar");
+      let data; try { data = JSON.parse(b64aus((await b.json()).content)); } catch (e) { console.warn("Kein gültiges JSON:", p); return; }
+      if ((geschrieben[p] || 0) > start || (fern[p] && fern[p].sha === sha) || (ersetzt[p] && ersetzt[p].has(sha))) return;
+      fern[p] = { sha, data }; neu = true;
+    }));
+    for (const p of Object.keys(fern)) if (!(p in jetzt) && Date.now() - (geschrieben[p] || 0) > 60000) { delete fern[p]; neu = true; }
+    etag = r.headers.get("ETag"); stand = commit;
+    if (neu || !geladen) { geladen = true; melden(); }
+  }
+
+  /* Ansicht = Stand auf GitHub + eigene Änderungen, die noch unterwegs sind */
+  function ansicht(p) {
+    let d = fern[p] ? kopie(fern[p].data) : null;
+    for (const op of [...(sendet[p] || []), ...((warte[p] && warte[p].ops) || [])]) d = anwenden(d, op);
+    return d;
+  }
+  const allePfade = () => new Set([...Object.keys(fern), ...Object.keys(sendet), ...Object.keys(warte)]);
+  function ausliefern(h) {
+    if (!geladen) return;
+    if (h.art === "doc") { const d = ansicht(h.pfad); h.cb({ exists: d != null, data: () => d }); return; }
+    const vor = h.pfad + "/", docs = [];
+    for (const p of allePfade()) if (p.startsWith(vor) && !p.slice(vor.length).includes("/")) { const d = ansicht(p); if (d != null) docs.push({ id: p.slice(vor.length), data: () => d }); }
+    h.cb({ docs });
+  }
+  function melden() { for (const h of hoerer) ausliefern(h); }
+
+  /* Schreiben: sammeln, dann eine Version pro Datei */
+  let fehlerZaehler = 0;
+  function beschaeftigt() { return Object.keys(warte).length > 0 || Object.keys(sendet).length > 0; }
+  function zeigeStand() {
+    if (gestoppt) return;
+    if (beschaeftigt()) status(fehlerZaehler ? "Offline: wird gespeichert, sobald Verbindung da ist" : "Speichert …", fehlerZaehler > 0);
+    else status("Gespeichert · " + new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }));
+  }
+  function einreihen(p, op) {
+    if (gestoppt) return Promise.reject(new GHFehler("invalid_argument", "Nicht verbunden"));
+    const w = warte[p] = warte[p] || { ops: [] };
+    w.ops.push(op);
+    clearTimeout(w.t); w.t = setTimeout(() => losschicken(p), WARTEN);
+    melden(); zeigeStand();
+    return Promise.resolve();
+  }
+  function losschicken(p) {
+    kette[p] = (kette[p] || Promise.resolve()).then(async () => {
+      const w = warte[p]; if (!w) return;
+      delete warte[p]; clearTimeout(w.t);
+      sendet[p] = w.ops;
+      for (let pause = 5000; ; pause = Math.min(pause * 2, 60000)) {
+        try { await schreiben(p, w.ops); fehlerZaehler = 0; break; }
+        catch (e) {
+          if (e.code === "schluessel" || e.code === "rechte") { stoppen(e); return; }
+          fehlerZaehler++; zeigeStand(); console.warn(e);
+          await new Promise((ok) => setTimeout(ok, pause));
+        }
+      }
+      delete sendet[p]; melden(); zeigeStand();
+    });
+    return kette[p];
+  }
+  async function frischLaden(p) {
+    const r = await api("GET", `/repos/${cfg.repo}/contents/${datei(p)}?ref=${encodeURIComponent(cfg.branch)}`);
+    if (r.status === 404) { delete fern[p]; return; }
+    if (!r.ok) throw new GHFehler("netz", "Datei nicht lesbar");
+    const j = await r.json();
+    fern[p] = { sha: j.sha, data: JSON.parse(b64aus(j.content)) };
+  }
+  async function schreiben(p, ops) {
+    for (let versuch = 0; versuch < 5; versuch++) {
+      const basis = fern[p] || null;
+      let d = basis ? kopie(basis.data) : null;
+      for (const op of ops) d = anwenden(d, op);
+      let r;
+      if (d == null) {
+        if (!basis) return;
+        r = await api("DELETE", `/repos/${cfg.repo}/contents/${datei(p)}`, { message: `Tabelle: ${titel(p)} gelöscht`, sha: basis.sha, branch: cfg.branch });
+      } else {
+        r = await api("PUT", `/repos/${cfg.repo}/contents/${datei(p)}`, { message: `Tabelle: ${titel(p)}`, content: b64ein(text(sauber(d))), branch: cfg.branch, ...(basis ? { sha: basis.sha } : {}) });
+      }
+      if (r.ok) {
+        if (basis) (ersetzt[p] = ersetzt[p] || new Set()).add(basis.sha);
+        geschrieben[p] = Date.now();
+        if (d == null) delete fern[p]; else fern[p] = { sha: (await r.json()).content.sha, data: sauber(d) };
+        return;
+      }
+      if (r.status === 403 && r.headers.get("retry-after")) throw new GHFehler("limit", "Kurz zu viele Änderungen, gleich geht es weiter");
+      if (r.status === 403 || r.status === 404) throw new GHFehler("rechte", "Keine Schreibrechte für dieses Repository");
+      if (r.status === 409 || r.status === 422) { await frischLaden(p); continue; } // jemand anderes hat die Datei geändert
+      throw new GHFehler("netz", "Nicht gespeichert (" + r.status + ")");
+    }
+    throw new GHFehler("netz", "Datei ändert sich gerade ständig");
+  }
+  function stoppen(e) { gestoppt = true; status(e.message + ". Oben rechts ⚙ öffnen.", true); }
+
+  const db = {
+    doc(p) {
+      return {
+        update: (data) => einreihen(p, { art: "upd", data: kopie(data) }),
+        set: (data) => einreihen(p, { art: "set", data: kopie(data) }),
+        delete: () => einreihen(p, { art: "del" }),
+        onSnapshot(cb, err) { const h = { art: "doc", pfad: p, cb, err }; hoerer.add(h); ausliefern(h); return () => hoerer.delete(h); },
+      };
+    },
+    collection(p) {
+      return {
+        add: async (data) => { const id = "b" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); await einreihen(p + "/" + id, { art: "set", data: kopie(data) }); return { id }; },
+        onSnapshot(cb, err) { const h = { art: "col", pfad: p, cb, err }; hoerer.add(h); ausliefern(h); return () => hoerer.delete(h); },
+      };
+    },
+  };
+
+  function lesen() { try { const c = JSON.parse(localStorage.getItem(VERBINDUNG) || "null"); return c && c.repo && c.token ? { branch: "main", ...c } : null; } catch (e) { return null; } }
+  async function pruefen(c) {
+    cfg = c;
+    const r = await api("GET", `/repos/${c.repo}`);
+    if (r.status === 404) throw new GHFehler("repo", "Repository nicht gefunden (oder der Schlüssel darf es nicht sehen)");
+    if (!r.ok) throw new GHFehler("netz", "GitHub antwortet nicht (" + r.status + ")");
+    const j = await r.json();
+    if (j.permissions && !j.permissions.push) throw new GHFehler("rechte", "Der Schlüssel darf in dieses Repository nicht schreiben");
+  }
+  async function verbinden(c) {
+    cfg = c;
+    await abgleichen();
+    let pause = ABFRAGE, warFehler = false;
+    const takt = async () => {
+      if (!gestoppt && document.visibilityState === "visible") {
+        try { await abgleichen(); pause = ABFRAGE; if (warFehler) { warFehler = false; zeigeStand(); } }
+        catch (e) { if (e.code === "schluessel") { stoppen(e); return; } warFehler = true; pause = Math.min(pause * 2, 120000); status(e.message, true); }
+      }
+      setTimeout(takt, pause);
+    };
+    setTimeout(takt, pause);
+    const sofort = () => { if (document.visibilityState === "visible" && !gestoppt) abgleichen().catch(() => {}); };
+    document.addEventListener("visibilitychange", sofort);
+    window.addEventListener("focus", sofort);
+    window.addEventListener("beforeunload", (e) => { if (beschaeftigt()) { e.preventDefault(); e.returnValue = ""; } });
+    return db;
+  }
+  return { lesen, pruefen, verbinden, beschaeftigt, abgleichen, get cfg() { return cfg; } };
+})();
+
+/* ---------- Verbindung einrichten (einmal pro Gerät) ---------- */
+function zeigeEinstellungen() {
+  const c = GH.lesen() || {};
+  $("ein-repo").value = c.repo || ""; $("ein-branch").value = c.branch || "main"; $("ein-token").value = "";
+  $("ein-token").placeholder = c.token ? "gespeichert (leer lassen = behalten)" : "github_pat_…";
+  $("ein-abmelden").hidden = !c.token;
+  $("einstellungen").hidden = false;
+}
+$("zahnrad").addEventListener("click", () => { if ($("einstellungen").hidden) zeigeEinstellungen(); else $("einstellungen").hidden = true; });
+$("ein-zu").addEventListener("click", () => { $("einstellungen").hidden = true; });
+$("ein-abmelden").addEventListener("click", () => { localStorage.removeItem(VERBINDUNG); location.reload(); });
+$("ein-ok").addEventListener("click", async () => {
+  const alt = GH.lesen() || {};
+  const c = { repo: $("ein-repo").value.trim().replace(/^https?:\/\/github\.com\//, "").replace(/\.git$|\/$/g, ""), branch: $("ein-branch").value.trim() || "main", token: $("ein-token").value.trim() || alt.token || "" };
+  if (!/^[\w.-]+\/[\w.-]+$/.test(c.repo) || !c.token) { $("ein-meldung").textContent = "Bitte Repository (Benutzer/Name) und Zugangsschlüssel eintragen."; return; }
+  $("ein-meldung").textContent = "Prüfe …";
+  try { await GH.pruefen(c); localStorage.setItem(VERBINDUNG, JSON.stringify(c)); location.reload(); }
+  catch (e) { $("ein-meldung").textContent = e.message + "."; }
+});
+
+/* ---------- Als CSV herunterladen (für LibreOffice, Numbers, Excel) ---------- */
+function csvLaden() {
+  const b = blatt(); if (!b) return;
+  const wert = rechner(); let maxR = 0, maxC = -1;
+  for (const k of Object.keys(stand().zellen)) { const p = zerleg(k); if (p) { maxR = Math.max(maxR, p.r); maxC = Math.max(maxC, p.c); } }
+  const feld = (s) => /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  const zeilen = [];
+  for (let r = 1; r <= maxR; r++) { const z = []; for (let c = 0; c <= maxC; c++) { const k = schl(c, r), raw = roh(k); z.push(feld(raw.startsWith("=") ? zeige(wert(k)) : raw)); } zeilen.push(z.join(";")); }
+  const a = el("a", { href: URL.createObjectURL(new Blob(["﻿" + zeilen.join("\r\n")], { type: "text/csv;charset=utf-8" })), download: `${seite} - ${b.name}.csv` });
+  document.body.append(a); a.click(); a.remove();
+}
+
+/* ---------- Daten ---------- */
+const pfad = (abt, id) => `abteilungen/${abt}/blaetter/${id}`;
+const blaetterVon = (abt) => [...(blaetter[abt] || [])].sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0) || String(a.name).localeCompare(String(b.name)));
+const blatt = () => blaetterVon(seite).find((b) => b.id === blattId) || null;
+const pAkt = () => pfad(seite, blattId);
+function roh(k) {
+  const b = blatt(); if (!b) return "";
+  const p = pAkt();
+  if (offen[p] && k in offen[p]) return offen[p][k];
+  if (unterwegs[p] && k in unterwegs[p]) return unterwegs[p][k];
+  const v = b.zellen && b.zellen[k];
+  return v == null ? "" : String(v);
+}
+function stand() {
+  const b = blatt();
+  const zellen = {};
+  for (const [k, v] of Object.entries({ ...(b.zellen || {}), ...(unterwegs[pAkt()] || {}), ...(offen[pAkt()] || {}) })) if (v !== "" && v != null) zellen[k] = String(v);
+  const format = {};
+  for (const [k, f] of Object.entries(b.format || {})) { const ra = f && f.ra && Object.values(f.ra).some(Boolean) ? { ...f.ra } : null; if (f && (f.b || f.u || f.s || f.f || ra)) format[k] = { b: !!f.b, u: !!f.u, s: !!f.s, f: f.f || "", ...(ra ? { ra } : {}) }; }
+  return { zeilen: b.zeilen || 100, zellen, format, breiten: { ...(b.breiten || {}) } };
+}
+
+function inKette(p, fn) {
+  const k = (ketten[p] || Promise.resolve()).catch(() => {}).then(fn);
+  ketten[p] = k; return k;
+}
+function fehlerBeimSchreiben(e) {
+  if (e && e.code === "invalid_argument") { nurLesen = true; status("Nur ansehen: Änderungen nicht möglich.", true); }
+  else status(e && e.code === "quota_exceeded" ? "Speicher voll." : "Nicht gespeichert. Prüfe die Verbindung.", true);
+}
+function merkeFuerRueck() {
+  const b = blatt(); if (!b) return;
+  const p = pAkt(); (verlauf[p] = verlauf[p] || []).push(JSON.stringify(stand()));
+  if (verlauf[p].length > 50) verlauf[p].shift();
+  vorwaerts[p] = [];
+}
+function zellenSchreiben(map, extra) {
+  const p = pAkt();
+  Object.assign((offen[p] = offen[p] || {}), map);
+  if (extra) inKette(p, () => db.doc(p).update(extra).catch(fehlerBeimSchreiben));
+  clearTimeout(zeitgeber[p]);
+  zeitgeber[p] = setTimeout(() => senden(p), 350);
+  planeAuffrischen();
+}
+function senden(p) {
+  return inKette(p, async () => {
+    const paket = offen[p]; if (!paket || !Object.keys(paket).length) return;
+    offen[p] = {}; unterwegs[p] = paket; status("Speichert …");
+    try { await db.doc(p).update({ zellen: paket }); gespeichert(); }
+    catch (e) { offen[p] = { ...paket, ...offen[p] }; fehlerBeimSchreiben(e); }
+    finally { unterwegs[p] = {}; }
+  });
+}
+function blattErsetzen(neu) {
+  const b = blatt(), p = pAkt();
+  clearTimeout(zeitgeber[p]); offen[p] = {};
+  return inKette(p, () => db.doc(p).set({ name: b.name, pos: b.pos ?? 1, ...neu }).then(gespeichert, fehlerBeimSchreiben));
+}
+function formatSchreiben(map) { const p = pAkt(); return inKette(p, () => db.doc(p).update({ format: map }).then(gespeichert, fehlerBeimSchreiben)); }
+
+/* ---------- Formeln ---------- */
+function zahl(s) {
+  if (typeof s === "number") return s;
+  const t = String(s).trim().replace(/\s/g, "").replace(/€$/, "");
+  if (/^[-+]?\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) return Number(t.replace(/\./g, "").replace(",", "."));
+  if (/^[-+]?\d+(,\d+)?$/.test(t)) return Number(t.replace(",", "."));
+  if (/^[-+]?\d*\.\d+$|^[-+]?\d+$/.test(t)) return Number(t);
+  return NaN;
+}
+class Fehler { constructor(t) { this.t = t; } }
+function rechner() {
+  const memo = {}, laufend = new Set();
+  function wert(k) {
+    if (k in memo) return memo[k];
+    const r = roh(k); let v;
+    if (!r.startsWith("=")) { const n = zahl(r); v = r === "" ? "" : isNaN(n) ? r : n; }
+    else if (laufend.has(k)) return new Fehler("#ZIRKEL!");
+    else { laufend.add(k); try { v = auswerten(r.slice(1)); } catch (e) { v = e instanceof Fehler ? e : new Fehler("#FEHLER!"); } laufend.delete(k); }
+    memo[k] = v; return v;
+  }
+  function auswerten(text) {
+    const tok = []; const re = /\s*(?:(\d+(?:[.,]\d+)?)|([A-Za-z]+\d+)|([A-Za-zÄÖÜäöü][A-Za-zÄÖÜäöü0-9]*)|(\S))/gy; let m;
+    while (re.lastIndex < text.length && (m = re.exec(text))) {
+      if (m[1]) tok.push({ t: "z", v: Number(m[1].replace(",", ".")) });
+      else if (m[2]) tok.push({ t: "r", v: m[2].toUpperCase() });
+      else if (m[3]) tok.push({ t: "n", v: m[3].toUpperCase() });
+      else if (m[4]) tok.push({ t: "o", v: m[4] });
+    }
+    let i = 0;
+    const sieh = () => tok[i], ist = (v) => tok[i] && tok[i].t === "o" && tok[i].v === v;
+    const zuZahl = (v) => { if (v instanceof Fehler) throw v; if (v && v.bereich) throw new Fehler("#WERT!"); if (v === "") return 0; if (typeof v === "number") return v; throw new Fehler("#WERT!"); };
+    function ausdruck() { let v = term(); while (ist("+") || ist("-")) { const o = tok[i++].v; const w = term(); v = o === "+" ? zuZahl(v) + zuZahl(w) : zuZahl(v) - zuZahl(w); } return v; }
+    function term() { let v = faktor(); while (ist("*") || ist("/")) { const o = tok[i++].v; const w = zuZahl(faktor()); if (o === "/" && w === 0) throw new Fehler("#DIV/0!"); v = o === "*" ? zuZahl(v) * w : zuZahl(v) / w; } return v; }
+    function faktor() { if (ist("-")) { i++; return -zuZahl(faktor()); } if (ist("+")) { i++; return zuZahl(faktor()); } let v = basis(); if (ist("^")) { i++; v = Math.pow(zuZahl(v), zuZahl(faktor())); } return v; }
+    function bereich(a, b) {
+      const x = zerleg(a), y = zerleg(b); if (!x || !y) throw new Fehler("#BEZUG!");
+      const out = []; for (let r = Math.min(x.r, y.r); r <= Math.max(x.r, y.r); r++) for (let c = Math.min(x.c, y.c); c <= Math.max(x.c, y.c); c++) out.push(schl(c, r));
+      return { bereich: out };
+    }
+    function basis() {
+      const t = tok[i++]; if (!t) throw new Fehler("#FEHLER!");
+      if (t.t === "z") return t.v;
+      if (t.t === "r" && ist("(")) t.t = "n";
+      if (t.t === "r") { if (!zerleg(t.v)) throw new Fehler("#BEZUG!"); if (ist(":")) { i++; const t2 = tok[i++]; if (!t2 || t2.t !== "r") throw new Fehler("#FEHLER!"); return bereich(t.v, t2.v); } return wert(t.v); }
+      if (t.t === "o" && t.v === "(") { const v = ausdruck(); if (!ist(")")) throw new Fehler("#FEHLER!"); i++; return v; }
+      if (t.t === "n" && ist("(")) {
+        i++; const args = [];
+        if (!ist(")")) { args.push(ausdruck()); while (ist(";") || ist(",")) { i++; args.push(ausdruck()); } }
+        if (!ist(")")) throw new Fehler("#FEHLER!"); i++;
+        return funktion(t.v, args);
+      }
+      throw new Fehler("#NAME?");
+    }
+    function funktion(name, args) {
+      const zahlen = [], alle = [];
+      for (const a of args) {
+        if (a && a.bereich) for (const k of a.bereich) { const v = wert(k); if (v instanceof Fehler) throw v; if (v !== "") alle.push(v); if (typeof v === "number") zahlen.push(v); }
+        else { if (a instanceof Fehler) throw a; alle.push(a); zahlen.push(zuZahl(a)); }
+      }
+      switch (name) {
+        case "SUMME": case "SUM": return zahlen.reduce((s, x) => s + x, 0);
+        case "MITTELWERT": case "AVERAGE": if (!zahlen.length) throw new Fehler("#DIV/0!"); return zahlen.reduce((s, x) => s + x, 0) / zahlen.length;
+        case "MIN": return zahlen.length ? Math.min(...zahlen) : 0;
+        case "MAX": return zahlen.length ? Math.max(...zahlen) : 0;
+        case "ANZAHL": case "COUNT": return zahlen.length;
+        case "ANZAHL2": case "COUNTA": return alle.length;
+        case "RUNDEN": case "ROUND": { const f = Math.pow(10, zahlen[1] || 0); return Math.round(zahlen[0] * f) / f; }
+        case "ABS": return Math.abs(zahlen[0]);
+        default: throw new Fehler("#NAME?");
+      }
+    }
+    const v = ausdruck(); if (i < tok.length) throw new Fehler("#FEHLER!");
+    if (v && v.bereich) throw new Fehler("#WERT!");
+    return v;
+  }
+  return wert;
+}
+const zeige = (v) => v instanceof Fehler ? v.t : typeof v === "number" ? (Number.isFinite(v) ? v.toLocaleString("de-DE", { maximumFractionDigits: 6 }) : "#ZAHL!") : String(v);
+
+/* ---------- Anzeige ---------- */
+function renderSeiten() {
+  $("seiten").replaceChildren(...abteilungen.map((a) => el("button", { role: "tab", type: "button", "aria-selected": String(a.name === seite), onclick: () => wechsleSeite(a.name) }, a.name)));
+}
+function renderBlaetter() {
+  const box = $("blaetter");
+  box.replaceChildren(...blaetterVon(seite).map((b) => el("button", { role: "tab", type: "button", "aria-selected": String(b.id === blattId), onclick: () => wechsleBlatt(b.id) }, b.name || "Blatt")));
+  box.append(el("button", { type: "button", class: "plus", title: "Neues Blatt", "aria-label": "Neues Blatt", onclick: neuesBlatt }, "+"));
+  renderMenue();
+}
+function renderMenue() {
+  const m = $("blattmenue"); m.replaceChildren();
+  const b = blatt(); if (!b || !db) return;
+  const zu = () => { menueModus = "zu"; renderMenue(); };
+  if (menueModus === "zu") {
+    m.append(el("button", { type: "button", class: "knopf", title: "Blatt als CSV für LibreOffice, Numbers oder Excel", onclick: csvLaden }, "CSV"),
+             el("button", { type: "button", class: "knopf", onclick: () => { menueModus = "umbenennen"; renderMenue(); } }, "Umbenennen"),
+             el("button", { type: "button", class: "knopf weg", onclick: () => { menueModus = "loeschen"; renderMenue(); } }, "Löschen"));
+  } else if (menueModus === "umbenennen") {
+    const inp = el("input", { id: "neuer-name", "aria-label": "Neuer Name" }); inp.value = b.name || "";
+    const ok = async () => { const n = inp.value.trim(); menueModus = "zu"; if (n && n !== b.name) await inKette(pAkt(), () => db.doc(pAkt()).update({ name: n }).then(gespeichert, fehlerBeimSchreiben)); renderBlaetter(); };
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") ok(); if (e.key === "Escape") zu(); });
+    m.append(inp, el("button", { type: "button", class: "knopf", onclick: ok }, "OK"), el("button", { type: "button", class: "knopf", onclick: zu }, "Abbrechen"));
+    setTimeout(() => inp.focus(), 0);
+  } else {
+    m.append(el("span", { style: "color:var(--danger);font-size:0.85rem" }, `„${b.name}“ mit allen Zellen löschen?`),
+             el("button", { type: "button", class: "knopf weg", onclick: () => loescheBlatt(b) }, "Ja, löschen"),
+             el("button", { type: "button", class: "knopf", onclick: zu }, "Nein"));
+  }
+}
+
+let gebaut = "";
+function renderRaster() {
+  const box = $("raster-box"), b = blatt();
+  inputs = {}; tds = {}; anker = ende = null; $("adresse").textContent = "–"; $("inhalt").value = "";
+  if (!b) { gebaut = ""; box.replaceChildren(el("div", { class: "leer" }, el("strong", {}, "Noch kein Blatt"), "Tippe unten auf „+“, um ein Blatt anzulegen.")); return; }
+  const zeilen = b.zeilen || 100;
+  gebaut = b.id + ":" + zeilen;
+  const cols = [el("col", { style: `width:${KOPF}px` })];
+  const kopf = el("tr", {}, el("th", { class: "ecke", "data-alles": "1", title: "Alles markieren" }));
+  for (let c = 0; c < SPALTEN; c++) { cols.push(el("col", { "data-c": String(c) })); kopf.append(el("th", { "data-c": String(c) }, bu(c))); }
+  const tbody = el("tbody");
+  for (let r = 1; r <= zeilen; r++) {
+    const tr = el("tr", {}, el("th", { "data-r": String(r) }, String(r)));
+    for (let c = 0; c < SPALTEN; c++) {
+      const k = schl(c, r);
+      const inp = el("input", { "data-z": k, "aria-label": k, autocomplete: "off", enterkeyhint: "next", spellcheck: "false" });
+      const td = el("td", { "data-z": k }, inp);
+      inputs[k] = inp; tds[k] = td; tr.append(td);
+    }
+    tbody.append(tr);
+  }
+  const griff = el("div", { class: "griff", title: "Ziehen zum Verschieben, mit Strg zum Kopieren", "aria-hidden": "true" }, "✥");
+  const ra = el("div", { class: "rahmen-auswahl", id: "rahmen-auswahl", hidden: "" }, el("div", { class: "kante o" }), el("div", { class: "kante u" }), el("div", { class: "kante l" }), el("div", { class: "kante r" }), griff);
+  box.replaceChildren(el("div", { class: "flaeche", id: "flaeche" }, el("table", {}, el("colgroup", {}, ...cols), el("thead", {}, kopf), tbody), ra,
+      el("div", { class: "rahmen-ziel", id: "rahmen-ziel", hidden: "" }), el("div", { class: "rahmen-kopie", id: "rahmen-kopie", hidden: "" })),
+    el("div", { class: "mehr" }, el("button", { type: "button", class: "knopf", onclick: () => { merkeFuerRueck(); inKette(pAkt(), () => db.doc(pAkt()).update({ zeilen: zeilen + 50 }).then(gespeichert, fehlerBeimSchreiben)); } }, "+ 50 Zeilen")));
+  auffrischen();
+}
+
+function auffrischen() {
+  const b = blatt(); if (!b || !Object.keys(inputs).length) return;
+  const breiten = b.breiten || {};
+  let gesamt = KOPF;
+  document.querySelectorAll("col[data-c]").forEach((col) => { const w = breiten[bu(Number(col.dataset.c))] || BREITE; col.style.width = w + "px"; gesamt += w; });
+  const t = document.querySelector("#raster-box table"); if (t) t.style.width = gesamt + "px";
+  requestAnimationFrame(rahmenSetzen);
+  const wert = rechner(), format = b.format || {};
+  for (const [k, inp] of Object.entries(inputs)) {
+    const td = tds[k], r = roh(k), f = format[k] || {};
+    let anzeige = r, istZahl = false, istFehler = false;
+    if (r !== "") { const v = r.startsWith("=") ? wert(k) : zahl(r); if (r.startsWith("=")) { anzeige = zeige(v); istFehler = v instanceof Fehler; istZahl = typeof v === "number"; } else istZahl = !isNaN(v); }
+    if (inp !== document.activeElement) { if (inp.value !== anzeige) inp.value = anzeige; }
+    else if (!gemerkt && inp.value !== r) inp.value = r;
+    td.classList.toggle("zahl", istZahl); td.classList.toggle("fehler", istFehler); td.classList.toggle("b", !!f.b); td.classList.toggle("u", !!f.u); td.classList.toggle("s", !!f.s);
+    const ra = f.ra || {}, sig = `${ra.o || 0}${ra.r || 0}${ra.u || 0}${ra.l || 0}`;
+    if ((td.dataset.ra || "0000") !== sig) { td.dataset.ra = sig; for (const [s, v] of [["o", ra.o], ["r", ra.r], ["u", ra.u], ["l", ra.l]]) td.style.setProperty("--r" + s, v ? v + "px" : "0"); }
+    if ((td.dataset.f || "") !== (f.f || "")) { if (f.f) td.dataset.f = f.f; else delete td.dataset.f; }
+  }
+  if (anker && document.activeElement !== $("inhalt") && document.activeElement !== inputs[schl(anker.c, anker.r)]) $("inhalt").value = roh(schl(anker.c, anker.r));
+}
+let auffrischGeplant = false;
+function planeAuffrischen() { if (auffrischGeplant) return; auffrischGeplant = true; requestAnimationFrame(() => { auffrischGeplant = false; auffrischen(); }); }
+
+/* ---------- Markierung ---------- */
+function auswahl() {
+  if (!anker) return null; const e = ende || anker;
+  return { c1: Math.min(anker.c, e.c), c2: Math.max(anker.c, e.c), r1: Math.min(anker.r, e.r), r2: Math.max(anker.r, e.r) };
+}
+const auswahlKeys = () => { const a = auswahl(); const out = []; if (!a) return out; for (let r = a.r1; r <= a.r2; r++) for (let c = a.c1; c <= a.c2; c++) out.push(schl(c, r)); return out; };
+let markiert = [];
+function maleAuswahl() {
+  markiert.forEach((td) => td.classList.remove("sel")); markiert = [];
+  document.querySelectorAll("th.an").forEach((t) => t.classList.remove("an"));
+  const a = auswahl(); if (!a) { $("adresse").textContent = "–"; rahmenSetzen(); return; }
+  const mehrere = a.c1 !== a.c2 || a.r1 !== a.r2;
+  if (mehrere) for (const k of auswahlKeys()) { const td = tds[k]; if (td) { td.classList.add("sel"); markiert.push(td); } }
+  for (let c = a.c1; c <= a.c2; c++) document.querySelector(`thead th[data-c="${c}"]`)?.classList.add("an");
+  for (let r = a.r1; r <= Math.min(a.r2, a.r1 + 300); r++) document.querySelector(`tbody th[data-r="${r}"]`)?.classList.add("an");
+  $("adresse").textContent = mehrere ? `${schl(a.c1, a.r1)}:${schl(a.c2, a.r2)}` : schl(anker.c, anker.r);
+  if (document.activeElement !== $("inhalt")) $("inhalt").value = roh(schl(anker.c, anker.r));
+  rahmenSetzen();
+}
+function setzeAuswahl(a, e) { anker = a; ende = e || a; maleAuswahl(); }
+function zeilenAnzahl() { return (blatt() && blatt().zeilen) || 100; }
+
+/* ---------- Werkzeuge ---------- */
+function brauchtAuswahl() { if (!anker) { toast("Erst eine Zelle oder einen Bereich markieren."); return false; } if (!db || nurLesen) { toast("Änderungen sind hier nicht möglich.", true); return false; } return true; }
+function alsText(keys2d) { return keys2d.map((zeile) => zeile.map((k) => roh(k).replace(/[\t\n]/g, " ")).join("\t")).join("\n"); }
+function auswahl2d() { const a = auswahl(), out = []; for (let r = a.r1; r <= a.r2; r++) { const z = []; for (let c = a.c1; c <= a.c2; c++) z.push(schl(c, r)); out.push(z); } return out; }
+function leeren(keys) {
+  const map = {}; for (const k of keys) if (roh(k) !== "") map[k] = "";
+  if (Object.keys(map).length) { merkeFuerRueck(); zellenSchreiben(map); }
+}
+function einsetzen(tabelle, start) {
+  if (!tabelle.length || !start) return;
+  const map = {}; let maxR = start.r;
+  tabelle.forEach((zeile, i) => zeile.forEach((v, j) => { const c = start.c + j, r = start.r + i; if (c < SPALTEN) { map[schl(c, r)] = v; maxR = Math.max(maxR, r); } }));
+  merkeFuerRueck();
+  const extra = maxR > zeilenAnzahl() ? { zeilen: Math.ceil(maxR / 50) * 50 } : null;
+  zellenSchreiben(map, extra);
+  setzeAuswahl(start, { c: Math.min(SPALTEN - 1, start.c + Math.max(...tabelle.map((z) => z.length)) - 1), r: maxR });
+  toast(`${tabelle.length} Zeilen eingefügt`);
+}
+function textZuTabelle(text, html) {
+  if (html && /<table/i.test(html)) {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const rows = [...doc.querySelectorAll("tr")].map((tr) => [...tr.querySelectorAll("td,th")].map((c) => c.textContent.replace(/\s+/g, " ").trim()));
+    if (rows.length) return rows;
+  }
+  const zeilen = String(text || "").replace(/\r/g, "").replace(/\n+$/, "").split("\n");
+  const trenner = zeilen.some((z) => z.includes("\t")) ? "\t" : zeilen.length > 1 && zeilen.every((z) => z.includes(";")) ? ";" : null;
+  return zeilen.map((z) => trenner ? z.split(trenner) : [z]);
+}
+function verschiebe(alt, abbild, formelnAnpassen) {
+  const neu = { zellen: {}, format: {} };
+  const anpassen = (r) => !formelnAnpassen || !r.startsWith("=") ? r : r.replace(/\b([A-Z])(\d+)\b/g, (m, c, z) => { const z2 = abbild(c.charCodeAt(0) - 65, Number(z)); return z2 ? schl(z2[0], z2[1]) : "#BEZUG!"; });
+  for (const [k, v] of Object.entries(alt.zellen)) { const p = zerleg(k), z = p && abbild(p.c, p.r); if (z && z[0] < SPALTEN && z[0] >= 0 && z[1] >= 1) neu.zellen[schl(z[0], z[1])] = anpassen(v); }
+  for (const [k, v] of Object.entries(alt.format)) { const p = zerleg(k), z = p && abbild(p.c, p.r); if (z && z[0] < SPALTEN && z[0] >= 0 && z[1] >= 1) neu.format[schl(z[0], z[1])] = v; }
+  return neu;
+}
+function spaltenBreiten(alt, abbildC) { const neu = {}; for (const [b, w] of Object.entries(alt)) { const c = abbildC(b.charCodeAt(0) - 65); if (c != null && c >= 0 && c < SPALTEN) neu[bu(c)] = w; } return neu; }
+
+const AKTIONEN = {
+  rueck() {
+    if (!blatt()) return;
+    const p = pAkt(), st = verlauf[p]; if (!st || !st.length) { toast("Nichts zum Zurücknehmen."); return; }
+    (vorwaerts[p] = vorwaerts[p] || []).push(JSON.stringify(stand()));
+    blattErsetzen(JSON.parse(st.pop())); toast("Zurückgenommen");
+  },
+  vor() {
+    if (!blatt()) return;
+    const p = pAkt(), st = vorwaerts[p]; if (!st || !st.length) { toast("Nichts zum Wiederholen."); return; }
+    (verlauf[p] = verlauf[p] || []).push(JSON.stringify(stand()));
+    blattErsetzen(JSON.parse(st.pop())); toast("Wiederholt");
+  },
+  bereich() { bereichModus = !bereichModus; $("wz-bereich").classList.toggle("an", bereichModus); toast(bereichModus ? "Markieren an: erste Zelle antippen, dann die letzte." : "Markieren aus"); },
+  stil(btn) {
+    if (!brauchtAuswahl()) return;
+    const s = btn.dataset.s, keys = auswahlKeys(), f = blatt().format || {}, an = !keys.every((k) => f[k] && f[k][s]);
+    merkeFuerRueck(); const map = {}; for (const k of keys) map[k] = { [s]: an }; formatSchreiben(map);
+  },
+  farbe(btn) {
+    if (!brauchtAuswahl()) return;
+    merkeFuerRueck(); const map = {}; for (const k of auswahlKeys()) map[k] = { f: btn.dataset.f }; formatSchreiben(map);
+  },
+  kopieren() { ablegen("kopieren"); },
+  ausschneiden() { if (brauchtAuswahl()) ablegen("ausschneiden"); },
+  einsetzenAblage() {
+    if (!brauchtAuswahl()) return;
+    if (!ablage) { toast("Erst Zellen kopieren oder ausschneiden. Text aus anderen Apps über „Tabelle einfügen“."); return; }
+    const a = auswahl(); einsetzenAblage({ c: a.c1, r: a.r1 });
+  },
+  einfuegen() {
+    if (!brauchtAuswahl()) return;
+    $("wahl").hidden = true; const a = auswahl(); $("panel-ziel").textContent = schl(a.c1, a.r1); $("panel").hidden = false; $("panel-text").value = ""; $("panel-text").focus();
+  },
+  leeren() { if (brauchtAuswahl()) leeren(auswahlKeys()); },
+  summe() {
+    if (!brauchtAuswahl()) return;
+    const a = auswahl(); if (a.r1 === a.r2) { toast("Für die Summe mehrere Zeilen untereinander markieren."); return; }
+    const map = {}; for (let c = a.c1; c <= a.c2; c++) map[schl(c, a.r2 + 1)] = `=SUMME(${schl(c, a.r1)}:${schl(c, a.r2)})`;
+    merkeFuerRueck(); zellenSchreiben(map, a.r2 + 1 > zeilenAnzahl() ? { zeilen: zeilenAnzahl() + 50 } : null);
+  },
+  auf() { sortiere(1); }, ab() { sortiere(-1); },
+  rahmenWahl() {
+    if (!brauchtAuswahl()) return;
+    zeigeWahl("Rahmen für die markierten Zellen:", [["Alle Rahmen", "alle"], ["Außenrahmen", "aussen"], ["Dicker Außenrahmen", "dick"], ["Rahmen oben", "oben"], ["Rahmen unten", "unten"], ["Rahmen links", "links"], ["Rahmen rechts", "rechts"], ["Kein Rahmen", "kein"]], rahmen);
+  },
+  zellenPlus() {
+    if (!brauchtAuswahl()) return;
+    zeigeWahl("Zellen einfügen: Was soll mit den vorhandenen Zellen passieren?", [["Zellen nach rechts verschieben", "rechts"], ["Zellen nach unten verschieben", "unten"], ["Ganze Zeile einfügen", "zeile"], ["Ganze Spalte einfügen", "spalte"]], (w) => struktur("einfuegen", w));
+  },
+  zellenMinus() {
+    if (!brauchtAuswahl()) return;
+    zeigeWahl("Zellen löschen: Wie sollen die übrigen Zellen nachrücken?", [["Zellen nach links verschieben", "links"], ["Zellen nach oben verschieben", "oben"], ["Ganze Zeile löschen", "zeile"], ["Ganze Spalte löschen", "spalte"]], (w) => struktur("loeschen", w));
+  },
+  breiter() { breite(+40); }, schmaler() { breite(-40); },
+};
+/* Zwischenablage innerhalb der Tabelle: Zellen mit Formaten und Formeln */
+let ablage = null;
+const imBereich = (a, c, r) => c >= a.c1 && c <= a.c2 && r >= a.r1 && r <= a.r2;
+function refsVerschieben(raw, fn) {
+  if (!raw || !raw.startsWith("=")) return raw;
+  return raw.replace(/\b([A-Z])(\d+)\b/g, (m, c, z) => { const n = fn(c.charCodeAt(0) - 65, Number(z)); return !n ? m : n[0] < 0 || n[0] >= SPALTEN || n[1] < 1 ? "#BEZUG!" : schl(n[0], n[1]); });
+}
+function ablegen(modus) {
+  if (!anker) { toast("Erst Zellen markieren."); return; }
+  const a = auswahl(), st = stand(), zellen = {}, format = {};
+  for (let r = a.r1; r <= a.r2; r++) for (let c = a.c1; c <= a.c2; c++) { const k = schl(c, r), rel = (c - a.c1) + "," + (r - a.r1); if (st.zellen[k] != null) zellen[rel] = st.zellen[k]; if (st.format[k]) format[rel] = st.format[k]; }
+  ablage = { modus, seite, blattId, a, zellen, format, text: alsText(auswahl2d()) };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ablage.text).catch(() => {});
+  rahmenSetzen();
+  toast(modus === "kopieren" ? "Kopiert. Zielzelle wählen und „Einfügen“." : "Ausgeschnitten. Zielzelle wählen und „Einfügen“.");
+}
+function einsetzenAblage(ziel) {
+  const ab = ablage, alt = stand(), w = ab.a.c2 - ab.a.c1, h = ab.a.r2 - ab.a.r1;
+  const dc = ziel.c - ab.a.c1, dr = ziel.r - ab.a.r1;
+  if (ab.modus === "ausschneiden" && ab.seite === seite && ab.blattId === blattId) { bereichVerschieben(ab.a, dc, dr, false); ablage = null; rahmenSetzen(); return; }
+  const zellen = { ...alt.zellen }, format = { ...alt.format };
+  for (let i = 0; i <= w; i++) for (let j = 0; j <= h; j++) {
+    const c = ziel.c + i, r = ziel.r + j; if (c >= SPALTEN) continue;
+    const k = schl(c, r), rel = i + "," + j;
+    const v = ab.zellen[rel] == null ? null : ab.modus === "kopieren" ? refsVerschieben(ab.zellen[rel], (x, y) => [x + dc, y + dr]) : ab.zellen[rel];
+    if (v == null) delete zellen[k]; else zellen[k] = v;
+    if (ab.format[rel]) format[k] = ab.format[rel]; else delete format[k];
+  }
+  merkeFuerRueck();
+  blattErsetzen({ ...alt, zellen, format, zeilen: Math.max(alt.zeilen, ziel.r + h) });
+  if (ab.modus === "ausschneiden") {
+    const map = {}, fmap = {}, leer = { b: false, u: false, s: false, f: "", ra: { o: 0, u: 0, l: 0, r: 0 } };
+    for (let r = ab.a.r1; r <= ab.a.r2; r++) for (let c = ab.a.c1; c <= ab.a.c2; c++) { map[schl(c, r)] = ""; fmap[schl(c, r)] = leer; }
+    const q = pfad(ab.seite, ab.blattId);
+    inKette(q, () => db.doc(q).update({ zellen: map, format: fmap }).catch(fehlerBeimSchreiben));
+    ablage = null;
+  }
+  setzeAuswahl(ziel, { c: Math.min(SPALTEN - 1, ziel.c + w), r: ziel.r + h });
+  toast("Eingefügt");
+}
+function bereichVerschieben(a, dc, dr, kopie) {
+  if (a.c1 + dc < 0 || a.c2 + dc >= SPALTEN || a.r1 + dr < 1) { toast("Dort ist kein Platz.", true); return; }
+  const alt = stand(), z = { c1: a.c1 + dc, c2: a.c2 + dc, r1: a.r1 + dr, r2: a.r2 + dr };
+  const zellen = {}, format = {};
+  for (const [k, v] of Object.entries(alt.zellen)) { const p = zerleg(k); if (!p || imBereich(z, p.c, p.r) || (!kopie && imBereich(a, p.c, p.r))) continue; zellen[k] = v; }
+  for (const [k, v] of Object.entries(alt.format)) { const p = zerleg(k); if (!p || imBereich(z, p.c, p.r) || (!kopie && imBereich(a, p.c, p.r))) continue; format[k] = v; }
+  for (const [k, v] of Object.entries(alt.zellen)) { const p = zerleg(k); if (p && imBereich(a, p.c, p.r)) zellen[schl(p.c + dc, p.r + dr)] = kopie ? refsVerschieben(v, (x, y) => [x + dc, y + dr]) : v; }
+  for (const [k, v] of Object.entries(alt.format)) { const p = zerleg(k); if (p && imBereich(a, p.c, p.r)) format[schl(p.c + dc, p.r + dr)] = v; }
+  if (!kopie) for (const k of Object.keys(zellen)) zellen[k] = refsVerschieben(zellen[k], (x, y) => imBereich(a, x, y) ? [x + dc, y + dr] : null);
+  merkeFuerRueck();
+  blattErsetzen({ ...alt, zellen, format, zeilen: Math.max(alt.zeilen, z.r2) });
+  setzeAuswahl({ c: z.c1, r: z.r1 }, { c: z.c2, r: z.r2 });
+  toast(kopie ? "Kopiert" : "Verschoben");
+}
+
+/* Rahmen-Ebenen: Markierung, Ziel beim Ziehen, kopierter Bereich */
+function rechteck(a) {
+  const f = $("flaeche"), t1 = tds[schl(a.c1, a.r1)], t2 = tds[schl(a.c2, a.r2)]; if (!f || !t1 || !t2) return null;
+  const fr = f.getBoundingClientRect(), r1 = t1.getBoundingClientRect(), r2 = t2.getBoundingClientRect();
+  return { left: r1.left - fr.left - 1, top: r1.top - fr.top - 1, width: r2.right - r1.left + 1, height: r2.bottom - r1.top + 1 };
+}
+function legeAuf(id, a) {
+  const e = $(id); if (!e) return; const r = a && rechteck(a);
+  if (!r) { e.hidden = true; return; }
+  Object.assign(e.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" }); e.hidden = false;
+}
+function rahmenSetzen() {
+  legeAuf("rahmen-auswahl", auswahl());
+  legeAuf("rahmen-kopie", ablage && ablage.seite === seite && ablage.blattId === blattId ? ablage.a : null);
+}
+function zelleAnPunkt(x, y) { for (const e of document.elementsFromPoint(x, y)) { const td = e.closest && e.closest("td[data-z]"); if (td) return zerleg(td.dataset.z); } return null; }
+function zeigeWahl(titel, optionen, fn) {
+  $("panel").hidden = true;
+  $("wahl-titel").textContent = titel;
+  const zu = () => { $("wahl").hidden = true; };
+  $("wahl-knoepfe").replaceChildren(...optionen.map(([text, wert]) => el("button", { type: "button", class: "knopf", onclick: () => { zu(); fn(wert); } }, text)),
+    el("button", { type: "button", class: "knopf", onclick: zu }, "Abbrechen"));
+  $("wahl").hidden = false;
+}
+function rahmen(w) {
+  const a = auswahl(), map = {};
+  const setze = (c, r, seite, v) => { if (c < 0 || c >= SPALTEN || r < 1) return; const k = schl(c, r); ((map[k] = map[k] || { ra: {} }).ra)[seite] = v; };
+  for (let r = a.r1; r <= a.r2; r++) for (let c = a.c1; c <= a.c2; c++) {
+    if (w === "alle" || w === "kein") for (const s of ["o", "u", "l", "r"]) setze(c, r, s, w === "alle" ? 1 : 0);
+    const v = w === "dick" ? 2 : 1;
+    if ((w === "aussen" || w === "dick" || w === "oben") && r === a.r1) setze(c, r, "o", v);
+    if ((w === "aussen" || w === "dick" || w === "unten") && r === a.r2) setze(c, r, "u", v);
+    if ((w === "aussen" || w === "dick" || w === "links") && c === a.c1) setze(c, r, "l", v);
+    if ((w === "aussen" || w === "dick" || w === "rechts") && c === a.c2) setze(c, r, "r", v);
+  }
+  if (w === "kein") {
+    const f = blatt().format || {}, hat = (c, r, s) => { const x = f[schl(c, r)]; return x && x.ra && x.ra[s]; };
+    for (let c = a.c1; c <= a.c2; c++) { if (hat(c, a.r1 - 1, "u")) setze(c, a.r1 - 1, "u", 0); if (hat(c, a.r2 + 1, "o")) setze(c, a.r2 + 1, "o", 0); }
+    for (let r = a.r1; r <= a.r2; r++) { if (hat(a.c1 - 1, r, "r")) setze(a.c1 - 1, r, "r", 0); if (hat(a.c2 + 1, r, "l")) setze(a.c2 + 1, r, "l", 0); }
+  }
+  merkeFuerRueck(); formatSchreiben(map);
+}
+function struktur(modus, w) {
+  const a = auswahl(), alt = stand(), n = a.c2 - a.c1 + 1, m = a.r2 - a.r1 + 1;
+  let abbild, zeilen = alt.zeilen, breiten = alt.breiten;
+  const spalten = (ab) => { abbild = (c, r) => { const c2 = ab(c); return c2 == null ? null : [c2, r]; }; breiten = spaltenBreiten(alt.breiten, ab); };
+  if (modus === "einfuegen") {
+    if (w === "rechts") abbild = (c, r) => r >= a.r1 && r <= a.r2 && c >= a.c1 ? [c + n, r] : [c, r];
+    else if (w === "unten") { abbild = (c, r) => c >= a.c1 && c <= a.c2 && r >= a.r1 ? [c, r + m] : [c, r]; zeilen += m; }
+    else if (w === "zeile") { abbild = (c, r) => r >= a.r1 ? [c, r + m] : [c, r]; zeilen += m; }
+    else spalten((c) => c >= a.c1 ? c + n : c);
+  } else {
+    if (w === "links") abbild = (c, r) => r < a.r1 || r > a.r2 || c < a.c1 ? [c, r] : c <= a.c2 ? null : [c - n, r];
+    else if (w === "oben") abbild = (c, r) => c < a.c1 || c > a.c2 || r < a.r1 ? [c, r] : r <= a.r2 ? null : [c, r - m];
+    else if (w === "zeile") abbild = (c, r) => r < a.r1 ? [c, r] : r > a.r2 ? [c, r - m] : null;
+    else spalten((c) => c < a.c1 ? c : c > a.c2 ? c - n : null);
+  }
+  merkeFuerRueck();
+  blattErsetzen({ ...alt, ...verschiebe(alt, abbild, true), zeilen, breiten });
+  toast(modus === "einfuegen" ? "Eingefügt" : "Gelöscht");
+}
+function breite(d) {
+  if (!brauchtAuswahl()) return; const a = auswahl(), b = blatt(), map = {};
+  for (let c = a.c1; c <= a.c2; c++) map[bu(c)] = Math.max(50, Math.min(480, ((b.breiten || {})[bu(c)] || BREITE) + d));
+  merkeFuerRueck(); inKette(pAkt(), () => db.doc(pAkt()).update({ breiten: map }).then(gespeichert, fehlerBeimSchreiben));
+}
+function sortiere(richtung) {
+  if (!brauchtAuswahl()) return;
+  const a = auswahl(); if (a.r1 === a.r2) { toast("Zum Sortieren mehrere Zeilen markieren."); return; }
+  const alt = stand(), wert = rechner(), sc = anker.c;
+  const reihen = [];
+  for (let r = a.r1; r <= a.r2; r++) reihen.push(r);
+  const schluessel = (r) => { const k = schl(sc, r), raw = alt.zellen[k] || ""; if (raw === "") return null; const v = raw.startsWith("=") ? wert(k) : zahl(raw); return typeof v === "number" && !isNaN(v) ? v : raw.toLowerCase(); };
+  reihen.sort((x, y) => {
+    const p = schluessel(x), q = schluessel(y);
+    if (p === null) return q === null ? 0 : 1; if (q === null) return -1;
+    if (typeof p === "number" && typeof q === "number") return (p - q) * richtung;
+    if (typeof p === "number") return -1 * richtung; if (typeof q === "number") return 1 * richtung;
+    return p.localeCompare(q, "de") * richtung;
+  });
+  const ziel = {}; reihen.forEach((alteZeile, i) => { ziel[alteZeile] = a.r1 + i; });
+  merkeFuerRueck();
+  blattErsetzen({ ...alt, ...verschiebe(alt, (c, r) => c >= a.c1 && c <= a.c2 && r >= a.r1 && r <= a.r2 ? [c, ziel[r]] : [c, r], false) });
+  toast("Sortiert");
+}
+
+$("werkzeuge").addEventListener("mousedown", (e) => { if (e.target.closest("button")) e.preventDefault(); });
+$("werkzeuge").addEventListener("click", (e) => { const b = e.target.closest("button[data-a]"); if (b && AKTIONEN[b.dataset.a]) AKTIONEN[b.dataset.a](b); });
+$("wahl").addEventListener("mousedown", (e) => { if (e.target.closest("button")) e.preventDefault(); });
+$("panel-zu").addEventListener("click", () => { $("panel").hidden = true; });
+$("panel-ok").addEventListener("click", () => { const t = textZuTabelle($("panel-text").value); $("panel").hidden = true; const a = auswahl(); einsetzen(t, a ? { c: a.c1, r: a.r1 } : { c: 0, r: 1 }); });
+
+/* ---------- Blätter ---------- */
+async function neuesBlatt() {
+  if (!db) { toast("Keine Verbindung zu den Daten.", true); return; }
+  const liste = blaetterVon(seite);
+  let n = liste.length + 1; while (liste.some((b) => b.name === "Blatt " + n)) n++;
+  try {
+    const ref = await db.collection(`abteilungen/${seite}/blaetter`).add({ name: "Blatt " + n, pos: (liste.at(-1)?.pos ?? 0) + 1, zeilen: 100, zellen: {}, format: {}, breiten: {} });
+    blattId = ref.id; merkeOrt(); menueModus = "zu"; gespeichert(); renderBlaetter(); renderRaster();
+  } catch (e) { toast(e && e.code === "quota_exceeded" ? "Speicher voll." : "Blatt nicht angelegt. Bitte nochmal versuchen.", true); }
+}
+async function loescheBlatt(b) {
+  try { await db.doc(pfad(seite, b.id)).delete(); menueModus = "zu"; blattId = null; stelleBlattSicher(); merkeOrt(); renderBlaetter(); renderRaster(); toast("Blatt gelöscht"); }
+  catch (e) { toast("Nicht gelöscht. Bitte nochmal versuchen.", true); }
+}
+function stelleBlattSicher() { const l = blaetterVon(seite); if (!l.some((b) => b.id === blattId)) blattId = l[0]?.id || null; }
+function wechsleSeite(name) { seite = name; blattId = null; stelleBlattSicher(); menueModus = "zu"; merkeOrt(); renderSeiten(); renderBlaetter(); renderRaster(); }
+function wechsleBlatt(id) { blattId = id; menueModus = "zu"; merkeOrt(); renderBlaetter(); renderRaster(); }
+
+/* ---------- Raster-Bedienung ---------- */
+const box = $("raster-box");
+let zug = null;
+box.addEventListener("pointerdown", (e) => {
+  if (!e.target.closest(".rahmen-auswahl") || !anker || !db || nurLesen) return;
+  e.preventDefault(); e.target.setPointerCapture(e.pointerId);
+  zug = { a: auswahl(), start: zelleAnPunkt(e.clientX, e.clientY) || { c: auswahl().c2, r: auswahl().r2 }, dc: 0, dr: 0 };
+});
+box.addEventListener("pointermove", (e) => {
+  if (!zug) return;
+  const br = box.getBoundingClientRect(), rand = 30;
+  if (e.clientX > br.right - rand) box.scrollLeft += 12; else if (e.clientX < br.left + rand + KOPF) box.scrollLeft -= 12;
+  if (e.clientY > br.bottom - rand) box.scrollTop += 12; else if (e.clientY < br.top + rand + 26) box.scrollTop -= 12;
+  const z = zelleAnPunkt(e.clientX, e.clientY); if (!z) return;
+  const a = zug.a;
+  zug.dc = Math.max(-a.c1, Math.min(SPALTEN - 1 - a.c2, z.c - zug.start.c));
+  zug.dr = Math.max(1 - a.r1, Math.min(zeilenAnzahl() - a.r2, z.r - zug.start.r));
+  legeAuf("rahmen-ziel", { c1: a.c1 + zug.dc, c2: a.c2 + zug.dc, r1: a.r1 + zug.dr, r2: a.r2 + zug.dr });
+});
+function zugEnde(e, abbrechen) {
+  if (!zug) return; const z = zug; zug = null; $("rahmen-ziel").hidden = true;
+  if (abbrechen) return;
+  if (z.dc || z.dr) bereichVerschieben(z.a, z.dc, z.dr, e.ctrlKey || e.altKey || e.metaKey);
+  else if (!e.target.closest(".griff")) { const c = zelleAnPunkt(e.clientX, e.clientY); if (c) inputs[schl(c.c, c.r)]?.focus(); }
+}
+box.addEventListener("pointerup", (e) => zugEnde(e, false));
+box.addEventListener("pointercancel", (e) => zugEnde(e, true));
+
+const zelleVon = (t) => { const td = t && t.closest && t.closest("td[data-z]"); return td ? zerleg(td.dataset.z) : null; };
+box.addEventListener("mousedown", (e) => {
+  const th = e.target.closest("th");
+  if (th) {
+    e.preventDefault(); const n = zeilenAnzahl();
+    if (th.dataset.alles) setzeAuswahl({ c: 0, r: 1 }, { c: SPALTEN - 1, r: n });
+    else if (th.dataset.c != null) { const c = Number(th.dataset.c); if (e.shiftKey && anker) { ende = { c, r: n }; anker = { c: anker.c, r: 1 }; maleAuswahl(); } else setzeAuswahl({ c, r: 1 }, { c, r: n }); }
+    else if (th.dataset.r != null) { const r = Number(th.dataset.r); if (e.shiftKey && anker) { ende = { c: SPALTEN - 1, r }; anker = { c: 0, r: anker.r }; maleAuswahl(); } else setzeAuswahl({ c: 0, r }, { c: SPALTEN - 1, r }); }
+    return;
+  }
+  const z = zelleVon(e.target); if (!z) return;
+  if (e.shiftKey && anker) { e.preventDefault(); ende = z; maleAuswahl(); return; }
+  ziehen = true;
+});
+box.addEventListener("mouseover", (e) => {
+  if (!ziehen || e.buttons !== 1) return;
+  const z = zelleVon(e.target); if (!z || !anker) return;
+  if (!ende || ende.c !== z.c || ende.r !== z.r) { ende = z; maleAuswahl(); }
+});
+document.addEventListener("mouseup", () => { ziehen = false; });
+box.addEventListener("touchend", (e) => {
+  const th = e.target.closest && e.target.closest("th"); if (!th) return;
+  e.preventDefault(); const n = zeilenAnzahl();
+  if (th.dataset.alles) setzeAuswahl({ c: 0, r: 1 }, { c: SPALTEN - 1, r: n });
+  else if (th.dataset.c != null) { const c = Number(th.dataset.c); setzeAuswahl({ c, r: 1 }, { c, r: n }); }
+  else if (th.dataset.r != null) { const r = Number(th.dataset.r); setzeAuswahl({ c: 0, r }, { c: SPALTEN - 1, r }); }
+});
+box.addEventListener("focusin", (e) => {
+  const z = zelleVon(e.target); if (!z) return;
+  const k = schl(z.c, z.r);
+  if (bereichModus && anker && (anker.c !== z.c || anker.r !== z.r) && ende && ende.c === anker.c && ende.r === anker.r) {
+    ende = z; maleAuswahl(); e.target.blur(); return;
+  }
+  e.target.value = roh(k); gemerkt = false;
+  setzeAuswahl(z);
+});
+box.addEventListener("focusout", (e) => { if (zelleVon(e.target)) planeAuffrischen(); });
+box.addEventListener("input", (e) => {
+  const z = zelleVon(e.target); if (!z) return;
+  if (!db || nurLesen) return;
+  if (!gemerkt) { merkeFuerRueck(); gemerkt = true; }
+  const k = schl(z.c, z.r); $("inhalt").value = e.target.value; zellenSchreiben({ [k]: e.target.value });
+});
+function geheZu(c, r, erweitern) {
+  c = Math.max(0, Math.min(SPALTEN - 1, c)); r = Math.max(1, Math.min(zeilenAnzahl(), r));
+  if (erweitern) { ende = { c, r }; maleAuswahl(); tds[schl(c, r)]?.scrollIntoView({ block: "nearest", inline: "nearest" }); return; }
+  const inp = inputs[schl(c, r)]; if (inp) { inp.focus(); inp.select(); }
+}
+box.addEventListener("keydown", (e) => {
+  const z = zelleVon(e.target); if (!z) return;
+  const a = auswahl(), mehrere = a && (a.c1 !== a.c2 || a.r1 !== a.r2), inp = e.target;
+  const pos = ende || anker || z;
+  if ((e.key === "Delete" || e.key === "Backspace") && mehrere) { e.preventDefault(); AKTIONEN.leeren(); return; }
+  if (e.key === "Escape" && ablage) { ablage = null; rahmenSetzen(); }
+  if (e.key === "Escape" && mehrere) { setzeAuswahl(anker); return; }
+  if (e.shiftKey && e.key.startsWith("Arrow")) {
+    e.preventDefault();
+    const d = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+    geheZu(pos.c + d[0], pos.r + d[1], true); return;
+  }
+  if (e.key === "Enter" || e.key === "ArrowDown") { e.preventDefault(); geheZu(z.c, z.r + (e.shiftKey ? -1 : 1)); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); geheZu(z.c, z.r - 1); }
+  else if (e.key === "ArrowRight" && inp.selectionStart === inp.value.length) { e.preventDefault(); geheZu(z.c + 1, z.r); }
+  else if (e.key === "ArrowLeft" && inp.selectionStart === 0 && inp.selectionEnd === 0) { e.preventDefault(); geheZu(z.c - 1, z.r); }
+});
+document.addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey)) return;
+  const k = e.key.toLowerCase();
+  if (document.activeElement === $("panel-text")) return;
+  if (k === "z" && !e.shiftKey) { e.preventDefault(); AKTIONEN.rueck(); }
+  else if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); AKTIONEN.vor(); }
+  else if (anker && (k === "b" || k === "u" || k === "5")) { e.preventDefault(); AKTIONEN.stil({ dataset: { s: k === "5" ? "s" : k } }); }
+});
+function mehrfach() { const a = auswahl(); return a && (a.c1 !== a.c2 || a.r1 !== a.r2); }
+function zellZugriff() {
+  const ae = document.activeElement;
+  if (!anker || (!box.contains(ae) && ae !== document.body)) return false;
+  return mehrfach() || !ae.dataset || !ae.dataset.z || ae.selectionStart === ae.selectionEnd;
+}
+document.addEventListener("copy", (e) => {
+  if (!zellZugriff()) return;
+  e.preventDefault(); ablegen("kopieren"); e.clipboardData.setData("text/plain", ablage.text);
+});
+document.addEventListener("cut", (e) => {
+  if (!zellZugriff() || !db || nurLesen) return;
+  e.preventDefault(); ablegen("ausschneiden"); e.clipboardData.setData("text/plain", ablage.text);
+});
+box.addEventListener("paste", (e) => {
+  const z = zelleVon(e.target); if (!z || !db || nurLesen) return;
+  const text = e.clipboardData.getData("text/plain"), html = e.clipboardData.getData("text/html");
+  if (ablage && text.replace(/\r/g, "").replace(/\n$/, "") === ablage.text) { e.preventDefault(); const a = auswahl(); einsetzenAblage(a ? { c: a.c1, r: a.r1 } : z); e.target.blur(); return; }
+  const t = textZuTabelle(text, html);
+  if (t.length > 1 || (t[0] && t[0].length > 1)) { e.preventDefault(); const a = auswahl(); einsetzen(t, a ? { c: a.c1, r: a.r1 } : z); e.target.blur(); }
+});
+$("inhalt").addEventListener("focus", () => { gemerkt = false; });
+$("inhalt").addEventListener("input", () => {
+  if (!anker || !db || nurLesen) return;
+  const k = schl(anker.c, anker.r); if (!gemerkt) { merkeFuerRueck(); gemerkt = true; }
+  zellenSchreiben({ [k]: $("inhalt").value });
+});
+$("inhalt").addEventListener("keydown", (e) => { if (e.key === "Enter" && anker) { e.preventDefault(); geheZu(anker.c, anker.r + 1); } });
+
+/* ---------- Start ---------- */
+if (!abteilungen.some((a) => a.name === seite)) seite = abteilungen[0].name;
+renderSeiten(); renderBlaetter(); renderRaster();
+
+function abonniere() {
+  for (const a of abteilungen) {
+    if (abos[a.name]) continue;
+    abos[a.name] = db.collection(`abteilungen/${a.name}/blaetter`).onSnapshot((snap) => {
+      const sig = (l) => (l || []).map((b) => `${b.id}:${b.name}:${b.pos}`).join("|");
+      const vorher = sig(blaetter[a.name]);
+      blaetter[a.name] = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      if (!bereit) { bereit = true; status("Bereit"); }
+      if (a.name !== seite) return;
+      const davor = blattId; stelleBlattSicher();
+      if (vorher !== sig(blaetter[a.name]) || davor !== blattId) renderBlaetter();
+      const b = blatt();
+      if (davor !== blattId || !b || gebaut !== b.id + ":" + (b.zeilen || 100)) {
+        const merk = anker && { a: anker, e: ende };
+        renderRaster(); merkeOrt();
+        if (merk && davor === blattId) setzeAuswahl(merk.a, merk.e);
+      } else { auffrischen(); maleAuswahl(); }
+    }, () => status("Verbindung unterbrochen. Seite neu laden.", true));
+  }
+}
+
+(async () => {
+  const c = GH.lesen();
+  if (!c) { status("Nicht verbunden"); zeigeEinstellungen(); return; }
+  status("Lädt …");
+  try { db = await GH.verbinden(c); }
+  catch (e) { status(e.message, true); zeigeEinstellungen(); $("ein-meldung").textContent = e.message + "."; return; }
+  db.doc("system/abteilungen").onSnapshot((snap) => {
+    const liste = snap.exists && Array.isArray(snap.data().liste) ? snap.data().liste.filter((a) => a && a.name) : null;
+    if (!liste || !liste.length) return;
+    abteilungen = liste; abonniere();
+    if (!abteilungen.some((a) => a.name === seite)) { seite = abteilungen[0].name; blattId = null; stelleBlattSicher(); renderBlaetter(); renderRaster(); }
+    renderSeiten();
+  }, () => {});
+  abonniere(); renderBlaetter();
+})();
+</script>
+</body>
+</html>
