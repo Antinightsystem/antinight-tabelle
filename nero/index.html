@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0A0A1A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Antinight Nero</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@800&family=Exo+2:wght@400;500;600&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --nacht: #0A0A1A; --nachtviolett: #1E1B4B;
+    --violett: #8B5CF6; --blau: #3B82F6; --tuerkis: #06B6D4; --gruen: #10B981;
+    --verlauf: linear-gradient(90deg, var(--violett), var(--blau), var(--tuerkis), var(--gruen));
+    --text: #E9E6F8; --leise: #9C97BD;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--nacht); color: var(--text); font-family: 'Exo 2', 'Segoe UI', system-ui, sans-serif; overflow: hidden; }
+  body {
+    background: radial-gradient(ellipse 70% 55% at 50% 38%, #2A2363 0%, var(--nachtviolett) 38%, var(--nacht) 100%);
+    display: flex; flex-direction: column; height: 100dvh;
+  }
+  header { padding: calc(env(safe-area-inset-top) + 14px) 18px 10px; display: flex; align-items: center; justify-content: space-between; position: relative; z-index: 2; }
+  .logo { font-family: 'Orbitron', sans-serif; font-weight: 800; letter-spacing: .18em; font-size: 15px; }
+  .logo span { background: var(--verlauf); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  header::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--verlauf); opacity: .6; }
+  #einstellungen { background: none; border: 0; color: var(--leise); font-size: 22px; cursor: pointer; padding: 4px 8px; }
+  #kopf { flex: 1; min-height: 0; position: relative; touch-action: none; }
+  #kopf canvas { display: block; }
+  #status { text-align: center; font-family: 'Share Tech Mono', monospace; font-size: 13px; color: var(--leise); min-height: 18px; padding: 0 16px 8px; }
+  .leiste { display: flex; gap: 10px; padding: 0 14px calc(env(safe-area-inset-bottom) + 14px); }
+  #text { flex: 1; min-width: 0; background: rgba(255,255,255,.06); border: 1px solid rgba(160,139,255,.35); color: var(--text); border-radius: 14px; padding: 13px 14px; font: inherit; font-size: 16px; outline: none; }
+  #text:focus { border-color: #A08BFF; }
+  #sprich { border: 0; border-radius: 14px; padding: 0 20px; font: 600 16px 'Exo 2', sans-serif; color: #0A0A1A; background: var(--verlauf); cursor: pointer; opacity: .45; pointer-events: none; }
+  body.bereit #sprich { opacity: 1; pointer-events: auto; }
+  #panel { position: absolute; top: calc(env(safe-area-inset-top) + 52px); right: 12px; z-index: 3; width: min(320px, calc(100vw - 24px)); background: rgba(16,14,40,.92); border: 1px solid rgba(160,139,255,.35); border-radius: 14px; padding: 14px; display: none; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  #panel.offen { display: block; }
+  #panel label { display: block; font-size: 13px; color: var(--leise); margin: 10px 0 4px; }
+  #panel label:first-child { margin-top: 0; }
+  #panel select, #panel input { width: 100%; }
+  #panel select { background: #15122F; color: var(--text); border: 1px solid rgba(160,139,255,.35); border-radius: 8px; padding: 8px; font: inherit; font-size: 15px; }
+  #panel input[type=range] { accent-color: #A08BFF; }
+  #panel p { font-size: 12px; color: var(--leise); margin: 12px 0 0; line-height: 1.4; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">ANTINIGHT <span>NERO</span></div>
+  <button id="einstellungen" aria-label="Einstellungen">⚙</button>
+</header>
+<div id="panel">
+  <label for="stimme">Stimme</label>
+  <select id="stimme"></select>
+  <label for="schimmer">Schimmer</label>
+  <input id="schimmer" type="range" min="0" max="2" step="0.05" value="1">
+  <label for="funkeln">Funkeln</label>
+  <input id="funkeln" type="range" min="0" max="2" step="0.05" value="1">
+  <p>Stufe 1: Nero zeigt sich, blinzelt, schaut dich an und spricht. Die Stimme kommt vorerst vom Gerät. Auf dem iPhone klingen die Stimmen mit „Erweitert“ oder „Premium“ am besten (Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen → Deutsch).</p>
+</div>
+<div id="kopf"></div>
+<div id="status"></div>
+<div class="leiste">
+  <input id="text" type="text" placeholder="Was soll Nero sagen?" autocomplete="off" enterkeyhint="send">
+  <button id="sprich">Sprich</button>
+</div>
+<script type="module" src="./nero.js"></script>
+</body>
+</html>
