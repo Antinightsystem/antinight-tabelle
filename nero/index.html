@@ -90,6 +90,10 @@
       <label for="gschluessel">Schlüssel fürs Gehirn (bleibt nur auf diesem Gerät)</label>
       <input id="gschluessel" type="password" autocomplete="off" spellcheck="false" placeholder="hier einfügen">
     </div>
+    <div id="weiterleitungfeld" hidden>
+      <label for="weiterleitung">Weiterleitung für GitHub (Adresse deines Cloudflare Workers)</label>
+      <input id="weiterleitung" type="text" autocomplete="off" spellcheck="false" placeholder="https://nero.….workers.dev">
+    </div>
     <p id="githubhinweis" hidden>GitHub nutzt deinen GitHub-Schlüssel (siehe „Wissen“). Er braucht dafür zusätzlich die Berechtigung „Models: Read-only“: auf github.com unter Settings → Developer settings → Fine-grained tokens deinen Schlüssel bearbeiten → Account permissions → Models. Kostenlos etwa 150 Fragen am Tag. Training abschalten: auf github.com unter Settings → Copilot die Nutzung deiner Daten fürs Training ausschalten.</p>
     <label for="gmodell">Modell</label>
     <select id="gmodell"></select>
@@ -1073,6 +1077,8 @@ let verlauf = [];
 function gehirnFelder() {
   document.querySelectorAll('#panel .gfeld').forEach(f => f.classList.toggle('an', f.dataset.fuer.split(' ').includes(gehirn)));
   $('#githubhinweis').hidden = gehirn !== 'github';
+  $('#weiterleitungfeld').hidden = gehirn !== 'github';
+  $('#weiterleitung').value = merk('github-weiterleitung') || '';
   const g = GEHIRN[gehirn]; if (!g) return;
   $('#darflesen').checked = merk('darflesen-' + gehirn) === '1';
   gSchluessel.value = g.schluessel ? merk('schluessel-' + g.schluessel) || '' : '';
@@ -1087,6 +1093,7 @@ gSchluessel.addEventListener('change', () => { const g = GEHIRN[gehirn]; if (!g)
 gModell.addEventListener('change', () => merk('gmodell-' + gehirn, gModell.value));
 $('#neuesgespraech').addEventListener('click', () => { verlauf = []; WISSEN.stand = 0; zeigeAntwort(''); status('Neues Gespräch. Tippe auf das Mikrofon.'); });
 $('#darflesen').addEventListener('change', e => { merk('darflesen-' + gehirn, e.target.checked ? '1' : '0'); });
+$('#weiterleitung').addEventListener('change', e => { let u = e.target.value.trim(); if (u && !/^https:\/\//.test(u)) u = 'https://' + u; merk('github-weiterleitung', u.replace(/\/$/, '')); e.target.value = u; });
 
 // Gemini: schnelle Textmodelle mit dem eigenen Schlüssel finden
 let textModelleGeholt = false;
@@ -1159,14 +1166,14 @@ async function denken(frage) {
     const j = await r.json();
     antwort = (j.candidates?.[0]?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join(' ');
   } else {
-    const url = { openai: 'https://api.openai.com/v1/chat/completions', openrouter: 'https://openrouter.ai/api/v1/chat/completions', github: 'https://models.github.ai/inference/chat/completions' }[gehirn];
+    const url = { openai: 'https://api.openai.com/v1/chat/completions', openrouter: 'https://openrouter.ai/api/v1/chat/completions', github: merk('github-weiterleitung') || 'https://models.github.ai/inference/chat/completions' }[gehirn];
     let r;
     try {
       r = await fetch(url, {
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
         body: JSON.stringify({ model: gModell.value, messages: [{ role: 'system', content: rolle }, ...verlauf.map(v => ({ role: v.rolle === 'du' ? 'user' : 'assistant', content: v.text }))], ...(g.klein ? { max_tokens: 600 } : {}) }),
       });
-    } catch (e) { verlauf.pop(); throw new Error(gehirn === 'github' ? 'GitHub lässt die Anfrage aus dem Browser nicht zu oder ist nicht erreichbar.' : 'Keine Verbindung zum Gehirn.'); }
+    } catch (e) { verlauf.pop(); throw new Error(gehirn === 'github' ? (merk('github-weiterleitung') ? 'Die Weiterleitung antwortet nicht. Adresse im ⚙ prüfen.' : 'GitHub lässt die Anfrage aus dem Browser nicht zu. Dafür braucht Nero eine kleine Weiterleitung (Adresse im ⚙ unter Gehirn).') : 'Keine Verbindung zum Gehirn.'); }
     if (!r.ok) { verlauf.pop(); if (gehirn === 'github' && (r.status === 401 || r.status === 403)) throw new Error('Dein GitHub-Schlüssel braucht die Berechtigung „Models: Read-only“ (siehe ⚙).'); throw new Error(await fehlertext(r)); }
     const j = await r.json();
     antwort = j.choices?.[0]?.message?.content || '';
