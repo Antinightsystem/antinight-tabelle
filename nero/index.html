@@ -54,10 +54,10 @@
   <label for="stimme">Stimme</label>
   <select id="stimme"></select>
   <label for="farbe">Farbe: Blau ↔ ganzer Antinight Verlauf</label>
-  <input id="farbe" type="range" min="0" max="1" step="0.05" value="0.35">
+  <input id="farbe" type="range" min="0" max="1" step="0.05" value="0.6">
   <label for="leben">Lebendigkeit</label>
   <input id="leben" type="range" min="0.3" max="2" step="0.05" value="1">
-  <p>Nero als Neutronenstern oder als Kugel. Der Stern steht still; Licht fließt langsam über seine Feldlinien, beim Sprechen leuchtet er auf. Die Kugel atmet und pulsiert beim Sprechen. Beide folgen deinem Finger. Die Stimme kommt vorerst vom Gerät. Auf dem iPhone klingen die Stimmen mit „Erweitert“ oder „Premium“ am besten (Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen → Deutsch).</p>
+  <p>Nero als Neutronenstern oder als Kugel. Der Stern steht still, seine Strahlen laufen waagrecht wie der Strich unter dem Logo; Licht fließt langsam über die Feldlinien, beim Sprechen leuchtet er auf. Die Kugel atmet und pulsiert beim Sprechen. Beide folgen deinem Finger. Die Stimme kommt vorerst vom Gerät. Auf dem iPhone klingen die Stimmen mit „Erweitert“ oder „Premium“ am besten (Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen → Deutsch).</p>
 </div>
 <div id="buehne"><canvas id="leinwand"></canvas><div id="fehler">Dieses Gerät kann die Kugel nicht zeichnen (WebGL fehlt).</div></div>
 <div id="status">Tippe auf „Sprich“.</div>
@@ -111,6 +111,12 @@ vec3 verlauf(float t) {
   if (t < 0.5) return mix(BLAU, TUERKIS, (t - 0.25) * 4.0);
   if (t < 0.75) return mix(TUERKIS, GRUEN, (t - 0.5) * 4.0);
   return mix(GRUEN, VIOLETT, (t - 0.75) * 4.0);
+}
+vec3 logo(float t) {   // Logo-Strich: links Violett, Blau, Türkis, rechts Grün
+  t = clamp(t, 0.0, 1.0);
+  if (t < 0.3333) return mix(VIOLETT, BLAU, t * 3.0);
+  if (t < 0.6666) return mix(BLAU, TUERKIS, (t - 0.3333) * 3.0);
+  return mix(TUERKIS, GRUEN, (t - 0.6666) * 3.0);
 }
 vec3 farbe(float t, float blauAnteil) { return mix(verlauf(t), mix(BLAU, TUERKIS, 0.5 + 0.5 * sin(t * 6.283)), blauAnteil); }
 
@@ -266,7 +272,7 @@ void main() {
       float w = 0.003 + 0.0045 * r;
       float linie = exp(-(dr * dr) / (w * w));
       float fluss = 0.4 + 0.6 * pow(0.5 + 0.5 * sin(theta * 16.0 * sign(x) - uZeit * (0.9 + 2.0 * uLaut) * uLeben + float(k) * 1.7 + float(j) * 2.3), 2.0);
-      vec3 lf = farbe(0.12 + 0.2 * float(j) + 0.04 * float(k), 1.0 - uFarbe);
+      vec3 lf = mix(mix(BLAU, TUERKIS, 0.25 + 0.2 * float(j)), logo(0.5 + P.x * 0.75), uFarbe);
       col += lf * linie * fluss * schraeg * (0.28 + 0.55 * uLaut + 0.3 * uTipp) * smoothstep(Rs, Rs * 1.4, r);
     }
   }
@@ -284,7 +290,8 @@ void main() {
       float kern = exp(-(dist * dist) / (wid * wid));
       float strahl = kern * smoothstep(Rs * 0.9, Rs * 1.9, as) * exp(-max(as - Rs, 0.0) * 0.85) * (1.0 - smoothstep(1.2, 2.4, as));
       bool verdeckt = (tStern < 1e8 && t > tStern) || t < 0.0;
-      if (!verdeckt) col += mix(farbe(0.45, 1.0 - uFarbe), vec3(0.88, 0.96, 1.0), 0.75 * exp(-(dist * dist) / (wid * wid * 0.3))) * strahl * (0.75 + 1.3 * uLaut + 0.5 * uTipp);
+      vec3 lf = logo(0.5 + s * 0.62);
+      if (!verdeckt) col += mix(lf * 1.3, vec3(0.92, 0.96, 1.0), 0.22 * exp(-(dist * dist) / (wid * wid * 0.3))) * strahl * (0.85 + 1.3 * uLaut + 0.5 * uTipp);
     }
   }
   col += vec3(0.55, 0.7, 1.0) * blitz * 0.18;   // kurzes Aufleuchten des ganzen Bildes
@@ -336,7 +343,7 @@ new ResizeObserver(groesse).observe(cv);
 groesse();
 
 // Zustand
-const Z = { laut: 0, tipp: 0, blick: [0, 0], blickZiel: [0, 0], farbe: 0.35, leben: 1, impulse: [], gestalt: localStorage.getItem('nero-gestalt') || 'stern', dreh: 0 };
+const Z = { laut: 0, tipp: 0, blick: [0, 0], blickZiel: [0, 0], farbe: 0.6, leben: 1, impulse: [], gestalt: localStorage.getItem('nero-gestalt') || 'stern', dreh: 0 };
 $('#gestalt').value = Z.gestalt;
 $('#gestalt').addEventListener('change', e => { Z.gestalt = e.target.value; localStorage.setItem('nero-gestalt', Z.gestalt); });
 
@@ -349,7 +356,7 @@ const v3 = {
 };
 // Der Stern steht still (Drehen macht schwindelig): feste, schräge Magnetachse
 const ACHSE = v3.norm([0.15, 0.895, 0.42]);
-const MAG = v3.norm([0.82, 0.5, 0.22]);
+const MAG = v3.norm([1, 0, 0.1]);   // waagrecht wie der Strich unter dem Logo: links Violett, rechts Grün
 const E1 = v3.norm(v3.kreuz(MAG, [0, 0, 1])), E2 = v3.kreuz(MAG, E1);
 $('#farbe').addEventListener('input', e => { Z.farbe = +e.target.value; localStorage.setItem('nero-farbe', Z.farbe); });
 $('#leben').addEventListener('input', e => { Z.leben = +e.target.value; localStorage.setItem('nero-leben', Z.leben); });
