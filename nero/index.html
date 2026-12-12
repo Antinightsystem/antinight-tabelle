@@ -81,20 +81,20 @@
   <select id="gehirn">
     <option value="gemini">Google (Gemini)</option>
     <option value="openai">OpenAI</option>
-    <option value="github">GitHub (kostenlos, Training abschaltbar)</option>
+    <option value="cloudflare">Cloudflare (kostenlos, ohne Training)</option>
     <option value="openrouter">OpenRouter (viele Modelle)</option>
     <option value="aus">Aus: Nero spricht nur nach</option>
   </select>
-  <div class="gfeld" data-fuer="gemini openai openrouter github">
+  <div class="gfeld" data-fuer="gemini openai openrouter cloudflare">
     <div class="gfeld an" data-fuer="gemini openai openrouter" id="gschluesselfeld">
       <label for="gschluessel">Schlüssel fürs Gehirn (bleibt nur auf diesem Gerät)</label>
       <input id="gschluessel" type="password" autocomplete="off" spellcheck="false" placeholder="hier einfügen">
     </div>
     <div id="weiterleitungfeld" hidden>
-      <label for="weiterleitung">Weiterleitung für GitHub (Adresse deines Cloudflare Workers)</label>
+      <label for="weiterleitung">Adresse deines Cloudflare Workers</label>
       <input id="weiterleitung" type="text" autocomplete="off" spellcheck="false" placeholder="https://nero.….workers.dev">
     </div>
-    <p id="githubhinweis" hidden>GitHub nutzt deinen GitHub-Schlüssel (siehe „Wissen“). Er braucht dafür zusätzlich die Berechtigung „Models: Read-only“: auf github.com unter Settings → Developer settings → Fine-grained tokens deinen Schlüssel bearbeiten → Account permissions → Models. Kostenlos etwa 150 Fragen am Tag. Training abschalten: auf github.com unter Settings → Copilot die Nutzung deiner Daten fürs Training ausschalten.</p>
+    <p id="githubhinweis" hidden>Cloudflare Workers AI läuft über deinen eigenen Worker (Code und Anleitung im Repository unter Gesicht/weiterleitung). Kostenlos bis 10.000 Rechen-Einheiten am Tag, ohne Schlüssel. Laut Cloudflare werden Ein- und Ausgaben nicht zum Training genutzt. „automatisch“ nimmt das erste Modell, das kostenlos verfügbar ist.</p>
     <label for="gmodell">Modell</label>
     <select id="gmodell"></select>
     <button id="neuesgespraech" class="klein" type="button">Gespräch neu beginnen</button>
@@ -1024,11 +1024,13 @@ function auswahl(text, frage, n) {
   for (const x of [...wertung].sort((a, b) => b.p - a.p)) { if (laenge + x.t.length > n) continue; gewaehlt.push(x); laenge += x.t.length + 1; }
   return gewaehlt.sort((a, b) => a.i - b.i).map(x => x.t).join('\n') + '\n[… weitere Einträge gekürzt]';
 }
-function systemWissen(frage, gross) {
-  const d = WISSEN.dateien, budget = gross ? 60000 : 6000;
+function systemWissen(frage, groesse) {
+  const gross = groesse !== 'klein';
+  const d = WISSEN.dateien, budget = groesse === 'gross' ? 60000 : groesse === 'mittel' ? 12000 : 6000;
   const teile = [];
   teile.push('### AGENTS.md (Nero)\n' + (gross ? d.get('AGENTS.md') : anfang(d.get('AGENTS.md') || '', 4500)));
-  teile.push('### Abteilungen/REGELN.md' + (gross ? '' : ' (Auszug)') + '\n' + (gross ? d.get('Abteilungen/REGELN.md') : regelnKurz(d.get('Abteilungen/REGELN.md') || '')));
+  const voll = groesse === 'gross';
+  teile.push('### Abteilungen/REGELN.md' + (voll ? '' : ' (Auszug)') + '\n' + (voll ? d.get('Abteilungen/REGELN.md') : regelnKurz(d.get('Abteilungen/REGELN.md') || '')));
   const zuletzt = verlauf.filter(v => v.rolle === 'du').slice(-3).map(v => v.text).join(' ');
   const gezielt = abteilungenZu(frage + ' ' + zuletzt);
   let rest = budget;
@@ -1068,17 +1070,22 @@ const GEHIRN = {
   gemini: { schluessel: 'gemini', modelle: ['gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'] },
   openai: { schluessel: 'openai', modelle: ['gpt-5-mini', 'gpt-5', 'gpt-4.1-mini'] },
   openrouter: { schluessel: 'openrouter', modelle: ['openrouter/auto'] },
-  github: { schluessel: null, modelle: ['openai/gpt-4.1-mini', 'openai/gpt-4.1', 'openai/gpt-5-mini', 'openai/gpt-4o-mini'], klein: true },
+  cloudflare: { schluessel: null, modelle: ['automatisch', '@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/mistralai/mistral-small-3.1-24b-instruct', '@cf/google/gemma-3-12b-it', '@cf/qwen/qwen3-30b-a3b-fp8'], mittel: true },
 };
 const gehirnWahl = $('#gehirn'), gSchluessel = $('#gschluessel'), gModell = $('#gmodell');
+if (merk('gehirn') === 'github') {   // GitHub Models wurde am 30.07.2026 eingestellt
+  merk('gehirn', 'cloudflare');
+  if (!merk('cf-adresse') && merk('github-weiterleitung')) merk('cf-adresse', merk('github-weiterleitung'));
+  if (merk('darflesen-github') === '1') merk('darflesen-cloudflare', '1');
+}
 let gehirn = merk('gehirn') || 'gemini';
 gehirnWahl.value = gehirn;
 let verlauf = [];
 function gehirnFelder() {
   document.querySelectorAll('#panel .gfeld').forEach(f => f.classList.toggle('an', f.dataset.fuer.split(' ').includes(gehirn)));
-  $('#githubhinweis').hidden = gehirn !== 'github';
-  $('#weiterleitungfeld').hidden = gehirn !== 'github';
-  $('#weiterleitung').value = merk('github-weiterleitung') || '';
+  $('#githubhinweis').hidden = gehirn !== 'cloudflare';
+  $('#weiterleitungfeld').hidden = gehirn !== 'cloudflare';
+  $('#weiterleitung').value = merk('cf-adresse') || '';
   const g = GEHIRN[gehirn]; if (!g) return;
   $('#darflesen').checked = merk('darflesen-' + gehirn) === '1';
   gSchluessel.value = g.schluessel ? merk('schluessel-' + g.schluessel) || '' : '';
@@ -1093,7 +1100,7 @@ gSchluessel.addEventListener('change', () => { const g = GEHIRN[gehirn]; if (!g)
 gModell.addEventListener('change', () => merk('gmodell-' + gehirn, gModell.value));
 $('#neuesgespraech').addEventListener('click', () => { verlauf = []; WISSEN.stand = 0; zeigeAntwort(''); status('Neues Gespräch. Tippe auf das Mikrofon.'); });
 $('#darflesen').addEventListener('change', e => { merk('darflesen-' + gehirn, e.target.checked ? '1' : '0'); });
-$('#weiterleitung').addEventListener('change', e => { let u = e.target.value.trim(); if (u && !/^https:\/\//.test(u)) u = 'https://' + u; merk('github-weiterleitung', u.replace(/\/$/, '')); e.target.value = u; });
+$('#weiterleitung').addEventListener('change', e => { let u = e.target.value.trim(); if (u && !/^https:\/\//.test(u)) u = 'https://' + u; merk('cf-adresse', u.replace(/\/$/, '')); e.target.value = u; });
 
 // Gemini: schnelle Textmodelle mit dem eigenen Schlüssel finden
 let textModelleGeholt = false;
@@ -1122,19 +1129,20 @@ function sauberSprechen(t) {
 
 async function denken(frage) {
   const g = GEHIRN[gehirn];
-  const key = g && (g.schluessel ? merk('schluessel-' + g.schluessel) : ghZugang()?.token);
-  if (!key) throw new Error(gehirn === 'github' ? 'Für GitHub im ⚙ unter „Wissen“ einen GitHub-Schlüssel eintragen.' : 'Für Antworten im ⚙ unter „Gehirn“ einen Schlüssel eintragen.');
+  const key = g && (g.schluessel ? merk('schluessel-' + g.schluessel) : 'ohne');
+  if (!key) throw new Error('Für Antworten im ⚙ unter „Gehirn“ einen Schlüssel eintragen.');
+  if (gehirn === 'cloudflare' && !merk('cf-adresse')) throw new Error('Im ⚙ unter „Gehirn“ die Adresse deines Cloudflare Workers eintragen.');
   // Stufe 3: Wissen aus dem Repository, aber nur, wenn dieses Gehirn nicht mit deinen Eingaben trainiert
   let rolle = NERO_ROLLE, wissenHinweis = '';
   if (merk('darflesen-' + gehirn) === '1' && ghZugang()) {
-    try { await wissenLaden(); rolle = NERO_ROLLE.replace(/Sein System mit den Abteilungen.*?Erfinde nichts\./, 'Erfinde nichts.') + '\n\n' + NERO_SYSTEM + '\n\n' + systemWissen(frage, !g.klein); }
+    try { await wissenLaden(); rolle = NERO_ROLLE.replace(/Sein System mit den Abteilungen.*?Erfinde nichts\./, 'Erfinde nichts.') + '\n\n' + NERO_SYSTEM + '\n\n' + systemWissen(frage, g.mittel ? 'mittel' : g.klein ? 'klein' : 'gross'); }
     catch (e) { wissenHinweis = e.message; }
   } else if (ghZugang() && merk('darflesen-' + gehirn) !== '1') {
     wissenHinweis = 'Dein System lese ich erst, wenn du im ⚙ bestätigst, dass dieses Gehirn nicht mit deinen Eingaben trainiert.';
   }
   if (wissenHinweis) rolle += '\n\nHinweis für dich: Du hast gerade keinen Zugriff auf Niclas\' System (' + wissenHinweis + '). Fragt er danach, sag ihm das kurz.';
   verlauf.push({ rolle: 'du', text: frage });
-  verlauf = verlauf.slice(g.klein ? -8 : -14);
+  verlauf = verlauf.slice(g.mittel ? -10 : -14);
   let antwort = '';
   if (gehirn === 'gemini') {
     const kandidaten = [...new Set([gModell.value, ...[...gModell.options].map(o => o.value), ...g.modelle].filter(Boolean))];
@@ -1166,23 +1174,22 @@ async function denken(frage) {
     const j = await r.json();
     antwort = (j.candidates?.[0]?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join(' ');
   } else {
-    const url = { openai: 'https://api.openai.com/v1/chat/completions', openrouter: 'https://openrouter.ai/api/v1/chat/completions', github: merk('github-weiterleitung') || 'https://models.github.ai/inference/chat/completions' }[gehirn];
+    const cf = gehirn === 'cloudflare';
+    const url = { openai: 'https://api.openai.com/v1/chat/completions', openrouter: 'https://openrouter.ai/api/v1/chat/completions', cloudflare: merk('cf-adresse') }[gehirn];
     let r;
     try {
       r = await fetch(url, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-        body: JSON.stringify({ model: gModell.value, messages: [{ role: 'system', content: rolle }, ...verlauf.map(v => ({ role: v.rolle === 'du' ? 'user' : 'assistant', content: v.text }))], ...(g.klein ? { max_tokens: 600 } : {}) }),
+        method: 'POST', headers: cf ? { 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+        body: JSON.stringify({ model: gModell.value, messages: [{ role: 'system', content: rolle }, ...verlauf.map(v => ({ role: v.rolle === 'du' ? 'user' : 'assistant', content: v.text }))], ...(cf ? { max_tokens: 600 } : {}) }),
       });
-    } catch (e) { verlauf.pop(); throw new Error(gehirn === 'github' ? (merk('github-weiterleitung') ? 'Die Weiterleitung antwortet nicht. Adresse im ⚙ prüfen.' : 'GitHub lässt die Anfrage aus dem Browser nicht zu. Dafür braucht Nero eine kleine Weiterleitung (Adresse im ⚙ unter Gehirn).') : 'Keine Verbindung zum Gehirn.'); }
+    } catch (e) { verlauf.pop(); throw new Error(cf ? 'Dein Cloudflare Worker antwortet nicht. Adresse im ⚙ prüfen.' : 'Keine Verbindung zum Gehirn.'); }
     const roh = await r.text();
     let j = null; try { j = JSON.parse(roh); } catch (e) { }
     if (!r.ok) {
       verlauf.pop();
-      if (gehirn === 'github' && /Nicht erlaubt/.test(roh)) throw new Error('Die Weiterleitung lehnt ab: Sie erlaubt nur Anfragen von antinightsystem.github.io.');
-      if (gehirn === 'github' && (r.status === 401 || r.status === 403)) throw new Error('Dein GitHub-Schlüssel braucht die Berechtigung „Models: Read-only“ (siehe ⚙). ' + (j?.error?.message || roh).slice(0, 120));
-      throw new Error('Fehler ' + r.status + ': ' + ((j && (j.error?.message || j.message)) || roh).slice(0, 160));
+      throw new Error((cf ? 'Cloudflare: ' : 'Fehler ' + r.status + ': ') + ((j && (j.error?.message || j.message)) || roh).slice(0, 200));
     }
-    if (!j) { verlauf.pop(); throw new Error('Unerwartete Antwort' + (gehirn === 'github' ? ' der Weiterleitung' : '') + ': „' + roh.slice(0, 60) + '“. ' + (/Hello World/i.test(roh) ? 'Der Worker hat noch den alten Code: bei Cloudflare auf „Deploy“ klicken.' : '')); }
+    if (!j) { verlauf.pop(); throw new Error('Unerwartete Antwort' + (cf ? ' deines Workers' : '') + ': „' + roh.slice(0, 60) + '“. ' + (cf ? 'Hat der Worker schon Version 3? Im Browser aufrufen und nachsehen.' : '')); }
     antwort = j.choices?.[0]?.message?.content || '';
   }
   antwort = sauberSprechen(antwort);
