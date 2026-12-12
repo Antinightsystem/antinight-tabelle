@@ -40,6 +40,12 @@
   #panel select { background: #15122F; color: var(--text); border: 1px solid rgba(160,139,255,.35); border-radius: 8px; padding: 8px; font: inherit; font-size: 15px; }
   #panel input[type=range] { accent-color: #A08BFF; }
   #panel p { font-size: 12px; color: var(--leise); margin: 12px 0 0; line-height: 1.4; }
+  #panel { max-height: calc(100dvh - env(safe-area-inset-top) - 150px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  #panel input[type=text], #panel input[type=password] { background: #15122F; color: var(--text); border: 1px solid rgba(160,139,255,.35); border-radius: 8px; padding: 8px; font: inherit; font-size: 15px; outline: none; }
+  #panel .feld { display: none; }
+  #panel .feld label:first-child { margin-top: 10px; }
+  #panel .feld.an { display: block; }
+  #panel .klein { margin-top: 8px; width: 100%; background: rgba(160,139,255,.15); color: var(--text); border: 1px solid rgba(160,139,255,.35); border-radius: 8px; padding: 8px; font: inherit; font-size: 14px; cursor: pointer; }
   #fehler { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 24px; color: var(--leise); }
 </style>
 </head>
@@ -51,13 +57,44 @@
 <div id="panel">
   <label for="gestalt">Gestalt</label>
   <select id="gestalt"><option value="stern">Neutronenstern</option><option value="kugel">Kugel</option></select>
-  <label for="stimme">Stimme</label>
-  <select id="stimme"></select>
+  <label for="anbieter">Stimme von</label>
+  <select id="anbieter">
+    <option value="geraet">Gerät (kostenlos, ohne Schlüssel)</option>
+    <option value="gemini">Gemini (Google)</option>
+    <option value="openai">OpenAI</option>
+    <option value="elevenlabs">ElevenLabs</option>
+  </select>
+  <div class="feld" data-fuer="geraet">
+    <label for="stimme">Stimme</label>
+    <select id="stimme"></select>
+  </div>
+  <div class="feld" data-fuer="gemini openai elevenlabs">
+    <label for="schluessel">Schlüssel (bleibt nur auf diesem Gerät)</label>
+    <input id="schluessel" type="password" autocomplete="off" spellcheck="false" placeholder="hier einfügen">
+  </div>
+  <div class="feld" data-fuer="gemini openai elevenlabs">
+    <label for="kistimme">Stimme</label>
+    <select id="kistimme"></select>
+  </div>
+  <div class="feld" data-fuer="elevenlabs">
+    <button id="stimmenholen" class="klein" type="button">Meine Stimmen bei ElevenLabs laden</button>
+  </div>
+  <div class="feld" data-fuer="gemini">
+    <label for="modell">Modell</label>
+    <select id="modell"><option>gemini-3.8-flash-tts</option></select>
+  </div>
+  <div class="feld" data-fuer="gemini openai">
+    <label for="stil">Sprechweise</label>
+    <input id="stil" type="text" autocomplete="off" value="ruhig, warm und klar, mit leiser Zuversicht">
+  </div>
+  <p class="feld" data-fuer="gemini">Den Schlüssel bekommst du in Google AI Studio unter „Get API key“. Kostenlos nutzt Google deine Eingaben zur Verbesserung: für Testsätze in Ordnung, für Privates später einen bezahlten Schlüssel nehmen.</p>
+  <p class="feld" data-fuer="openai">Schlüssel auf platform.openai.com unter „API keys“. Kostet etwa 1,5 Cent pro Minute Sprache.</p>
+  <p class="feld" data-fuer="elevenlabs">Schlüssel auf elevenlabs.io unter „Developers → API Keys“. Kostenlos rund 10 Minuten Sprache im Monat.</p>
   <label for="farbe">Farbe: Blau ↔ ganzer Antinight Verlauf</label>
   <input id="farbe" type="range" min="0" max="1" step="0.05" value="0.6">
   <label for="leben">Lebendigkeit</label>
   <input id="leben" type="range" min="0.3" max="2" step="0.05" value="1">
-  <p>Nero als Neutronenstern oder als Kugel. Der Stern steht still, seine Strahlen laufen waagrecht wie der Strich unter dem Logo; Licht fließt langsam über die Feldlinien, beim Sprechen leuchtet er auf. Die Kugel atmet und pulsiert beim Sprechen. Beide folgen deinem Finger. Die Stimme kommt vorerst vom Gerät. Auf dem iPhone klingen die Stimmen mit „Erweitert“ oder „Premium“ am besten (Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen → Deutsch).</p>
+  <p>Nero als Neutronenstern oder als Kugel. Der Stern steht still, seine Strahlen laufen waagrecht wie der Strich unter dem Logo; Licht fließt langsam über die Feldlinien, beim Sprechen leuchtet er auf. Die Kugel atmet und pulsiert beim Sprechen. Beide folgen deinem Finger. Stimme vom Gerät: Auf dem iPhone klingen die Stimmen mit „Erweitert“ oder „Premium“ am besten (Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen → Deutsch). Natürlicher klingen Gemini, OpenAI und ElevenLabs.</p>
 </div>
 <div id="buehne"><canvas id="leinwand"></canvas><div id="fehler">Dieses Gerät kann die Kugel nicht zeichnen (WebGL fehlt).</div></div>
 <div id="status">Tippe auf „Sprich“.</div>
@@ -391,7 +428,7 @@ function bild(jetzt) {
   const dt = Math.min(0.1, (jetzt - letzte) / 1000); letzte = jetzt;
   // bei zu langsamen Bildern die Auflösung senken
   if (dt > 0.045) { if (++langsam > 40 && aufloesung > 0.75) { aufloesung *= 0.8; groesse(); langsam = 0; } } else langsam = Math.max(0, langsam - 1);
-  const ziel = lautJetzt(jetzt);
+  const ziel = Math.max(lautJetzt(jetzt), huelleJetzt());
   Z.laut += (ziel - Z.laut) * Math.min(1, dt * (ziel > Z.laut ? 18 : 7));
   Z.tipp *= Math.exp(-dt * 3.2);
   for (const k of [0, 1]) Z.blick[k] += (Z.blickZiel[k] * 0.3 - Z.blick[k]) * Math.min(1, dt * 2);
@@ -417,6 +454,152 @@ function bild(jetzt) {
 requestAnimationFrame(bild);
 
 // ---------- Stimme ----------
+// Neros Mund ist austauschbar: Gerät, Gemini, OpenAI oder ElevenLabs. Schlüssel bleiben im Browser dieses Geräts.
+const merk = (k, v) => v === undefined ? localStorage.getItem('nero-' + k) : localStorage.setItem('nero-' + k, v);
+const KI_STIMMEN = {
+  gemini: [['Charon', 'sachlich'], ['Sulafat', 'warm'], ['Achird', 'freundlich'], ['Iapetus', 'klar'], ['Sadaltager', 'kundig'], ['Algieba', 'weich'], ['Despina', 'weich'], ['Kore', 'bestimmt'], ['Orus', 'bestimmt'], ['Schedar', 'ausgeglichen'], ['Gacrux', 'reif'], ['Vindemiatrix', 'sanft'], ['Achernar', 'leise'], ['Enceladus', 'hauchig'], ['Umbriel', 'gelassen'], ['Callirrhoe', 'gelassen'], ['Zephyr', 'hell'], ['Autonoe', 'hell'], ['Erinome', 'klar'], ['Rasalgethi', 'sachlich'], ['Alnilam', 'bestimmt'], ['Algenib', 'rau'], ['Puck', 'munter'], ['Leda', 'jugendlich'], ['Aoede', 'luftig'], ['Laomedeia', 'munter'], ['Fenrir', 'aufgeregt'], ['Pulcherrima', 'direkt'], ['Sadachbia', 'lebhaft'], ['Zubenelgenubi', 'locker']],
+  openai: [['cedar', 'ruhig, tief'], ['marin', 'klar, natürlich'], ['sage', 'sanft'], ['ash', 'warm'], ['ballad', 'weich'], ['coral', 'freundlich'], ['verse', 'lebhaft'], ['alloy', 'neutral'], ['echo', 'ruhig'], ['onyx', 'tief'], ['nova', 'hell'], ['shimmer', 'hell'], ['fable', 'erzählend']],
+  elevenlabs: [],
+};
+const anbieterWahl = $('#anbieter'), kiStimme = $('#kistimme'), schluessel = $('#schluessel'), stil = $('#stil'), modellWahl = $('#modell');
+let anbieter = merk('anbieter') || 'geraet';
+anbieterWahl.value = anbieter;
+stil.value = merk('stil') || stil.value;
+
+function felderZeigen() {
+  document.querySelectorAll('#panel .feld').forEach(f => f.classList.toggle('an', f.dataset.fuer.split(' ').includes(anbieter)));
+  if (anbieter === 'geraet') return;
+  schluessel.value = merk('schluessel-' + anbieter) || '';
+  let liste = KI_STIMMEN[anbieter];
+  if (anbieter === 'elevenlabs') { try { liste = JSON.parse(merk('elevenlabs-stimmen') || '[]'); } catch { liste = []; } }
+  kiStimme.innerHTML = liste.map(([id, info, name]) => `<option value="${id}">${name || id}${info ? ' – ' + info : ''}</option>`).join('') || '<option value="">erst Stimmen laden</option>';
+  const gemerkt = merk('kistimme-' + anbieter);
+  if (gemerkt && liste.some(x => x[0] === gemerkt)) kiStimme.value = gemerkt;
+  if (anbieter === 'gemini') modelleHolen();
+}
+anbieterWahl.addEventListener('change', () => { anbieter = anbieterWahl.value; merk('anbieter', anbieter); felderZeigen(); });
+schluessel.addEventListener('change', () => { merk('schluessel-' + anbieter, schluessel.value.trim()); if (anbieter === 'gemini') modelleHolen(true); });
+kiStimme.addEventListener('change', () => merk('kistimme-' + anbieter, kiStimme.value));
+stil.addEventListener('change', () => merk('stil', stil.value));
+modellWahl.addEventListener('change', () => merk('gemini-modell', modellWahl.value));
+
+// Gemini: verfügbare Sprachmodelle mit dem eigenen Schlüssel nachsehen
+let modelleGeholt = false;
+async function modelleHolen(neu) {
+  const key = merk('schluessel-gemini');
+  const gemerkt = merk('gemini-modell');
+  if (gemerkt && ![...modellWahl.options].some(o => o.value === gemerkt)) modellWahl.add(new Option(gemerkt, gemerkt));
+  if (gemerkt) modellWahl.value = gemerkt;
+  if (!key || (modelleGeholt && !neu)) return;
+  try {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key } });
+    if (!r.ok) return;
+    const namen = ((await r.json()).models || []).map(m => m.name.replace('models/', '')).filter(n => /tts/i.test(n));
+    if (!namen.length) return;
+    const rang = n => (/lite/.test(n) ? 1 : 0) + (/preview|exp/.test(n) ? 0.5 : 0) - parseFloat((n.match(/(\d+(?:\.\d+)?)/) || [0, 0])[1]) * 10;
+    namen.sort((a, b) => rang(a) - rang(b));
+    modellWahl.innerHTML = namen.map(n => `<option>${n}</option>`).join('');
+    modellWahl.value = gemerkt && namen.includes(gemerkt) ? gemerkt : namen[0];
+    merk('gemini-modell', modellWahl.value);
+    modelleGeholt = true;
+  } catch (e) { /* offline: Standard behalten */ }
+}
+
+$('#stimmenholen').addEventListener('click', async () => {
+  const key = merk('schluessel-elevenlabs');
+  if (!key) { status('Erst den Schlüssel eintragen.'); return; }
+  status('Lade Stimmen …');
+  try {
+    const r = await fetch('https://api.elevenlabs.io/v1/voices', { headers: { 'xi-api-key': key } });
+    if (!r.ok) throw new Error(await fehlertext(r));
+    const liste = ((await r.json()).voices || []).map(v => [v.voice_id, [v.labels?.gender, v.labels?.accent, v.labels?.descriptive || v.labels?.description].filter(Boolean).join(', '), v.name]);
+    merk('elevenlabs-stimmen', JSON.stringify(liste));
+    felderZeigen();
+    status(liste.length + ' Stimmen geladen.');
+  } catch (e) { status('ElevenLabs: ' + e.message); }
+});
+
+async function fehlertext(r) {
+  let t = '';
+  try { const j = await r.json(); t = j.error?.message || j.detail?.message || j.detail || JSON.stringify(j); } catch { }
+  const hinweis = r.status === 401 || r.status === 403 ? 'Schlüssel ungültig oder ohne Berechtigung' : r.status === 429 ? 'Limit erreicht, später nochmal' : 'Fehler ' + r.status;
+  return hinweis + (t ? ' (' + String(t).slice(0, 140) + ')' : '');
+}
+
+// Ton holen: liefert { blob, huelle } (huelle = Lautstärke je 1/60 s, 0..1)
+async function tonHolen(text) {
+  const key = merk('schluessel-' + anbieter);
+  if (!key) throw new Error('Kein Schlüssel eingetragen (⚙).');
+  const stimme = kiStimme.value;
+  if (anbieter === 'gemini') {
+    const modell = modellWahl.value || 'gemini-3.8-flash-tts';
+    const anfrage = sprechConfig => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modell}:generateContent`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({ contents: [{ parts: [{ text: (stil.value.trim() ? `Sprich ${stil.value.trim()}: ` : '') + text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: sprechConfig } }),
+    });
+    let r = await anfrage({ voiceConfig: { prebuiltVoiceConfig: { voiceName: stimme || 'Charon' } } });
+    if (r.status === 400) r = await anfrage({ voiceConfig: { voice: stimme || 'Charon' } });
+    if (!r.ok) throw new Error(await fehlertext(r));
+    const j = await r.json();
+    const teil = (j.candidates?.[0]?.content?.parts || []).find(p => p.inlineData);
+    if (!teil) throw new Error('Keine Sprache in der Antwort.');
+    const rate = +((teil.inlineData.mimeType || '').match(/rate=(\d+)/) || [0, 24000])[1];
+    const roh = Uint8Array.from(atob(teil.inlineData.data), c => c.charCodeAt(0));
+    const pcm = new Int16Array(roh.buffer, 0, roh.length >> 1);
+    return { blob: wav(pcm, rate), huelle: huelleAus(Float32Array.from(pcm, x => x / 32768), rate) };
+  }
+  let r;
+  if (anbieter === 'openai') {
+    r = await fetch('https://api.openai.com/v1/audio/speech', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+      body: JSON.stringify({ model: 'gpt-4o-mini-tts', voice: stimme || 'cedar', input: text, instructions: 'Sprich Deutsch, ' + (stil.value.trim() || 'ruhig und klar') + '.', response_format: 'mp3' }),
+    });
+  } else {
+    if (!stimme) throw new Error('Erst im ⚙ „Meine Stimmen bei ElevenLabs laden“ und eine wählen.');
+    r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(stimme)}?output_format=mp3_44100_128`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'xi-api-key': key, Accept: 'audio/mpeg' },
+      body: JSON.stringify({ text, model_id: 'eleven_multilingual_v2' }),
+    });
+  }
+  if (!r.ok) throw new Error(await fehlertext(r));
+  const blob = await r.blob();
+  let huelle = null;
+  try {
+    const AC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const buf = await new AC(1, 1, 44100).decodeAudioData(await blob.arrayBuffer());
+    huelle = huelleAus(buf.getChannelData(0), buf.sampleRate);
+  } catch (e) { }
+  return { blob, huelle };
+}
+
+function wav(pcm, rate) {
+  const b = new ArrayBuffer(44 + pcm.length * 2), v = new DataView(b);
+  const str = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  str(0, 'RIFF'); v.setUint32(4, 36 + pcm.length * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, pcm.length * 2, true);
+  new Int16Array(b, 44).set(pcm);
+  return new Blob([b], { type: 'audio/wav' });
+}
+function huelleAus(daten, rate) {
+  const n = Math.max(1, Math.round(rate / 60)), werte = [];
+  for (let i = 0; i < daten.length; i += n) { let q = 0; const e = Math.min(daten.length, i + n); for (let k = i; k < e; k++) q += daten[k] * daten[k]; werte.push(Math.sqrt(q / (e - i))); }
+  const sortiert = [...werte].sort((a, b) => a - b), oben = sortiert[Math.floor(sortiert.length * 0.95)] || 1;
+  return Float32Array.from(werte, w => Math.min(1, w / oben));
+}
+
+// Ein Abspieler für alles, beim ersten Tippen freigeschaltet (iPhone), spielt auch bei Stummschalter
+const spieler = new Audio();
+spieler.setAttribute('playsinline', '');
+let huelle = null;
+const STILLE = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+function huelleJetzt() {
+  if (!huelle || spieler.paused) return 0;
+  return huelle[Math.floor(spieler.currentTime * 60)] || 0;
+}
+const zwischenspeicher = new Map();
+
+// Ein Wort wird zu Silben-Impulsen (je Vokalgruppe einer), für die Gerätestimme
 let stimmen = [];
 const stimmeWahl = $('#stimme');
 function stimmenLaden() {
@@ -431,7 +614,6 @@ function stimmenLaden() {
 if ('speechSynthesis' in window) { stimmenLaden(); speechSynthesis.addEventListener?.('voiceschanged', stimmenLaden); }
 stimmeWahl.addEventListener('change', () => localStorage.setItem('nero-stimme', stimmen[+stimmeWahl.value]?.name || ''));
 
-// Ein Wort wird zu Silben-Impulsen (je Vokalgruppe einer)
 function wortImpulse(wort, beginn, dauer) {
   const silben = (wort.toLowerCase().match(/[aeiouyäöü]+/g) || ['x']).length;
   const s = dauer / silben;
@@ -444,8 +626,7 @@ const pause = w => (/[.!?]$/.test(w) ? 380 : /[,;:]$/.test(w) ? 200 : 40);
 function planen(woerter, rate, ab) { let t = ab; for (const { w } of woerter) { const d = wortDauer(w, rate); wortImpulse(w, t, d); t += d + pause(w) / rate; } }
 window.sprechProbe = text => planen(text.split(/\s+/).map(w => ({ w })), 1, performance.now());
 
-function sprich(text) {
-  text = (text || '').trim() || TESTSATZ;
+function sprichGeraet(text, hinweis) {
   if (!('speechSynthesis' in window)) { status('Dieser Browser kann nicht sprechen.'); planen(text.split(/\s+/).map(w => ({ w })), 1, performance.now()); return; }
   const rate = 1.0, woerter = [];
   text.replace(/\S+/g, (w, i) => { woerter.push({ w, i }); return w; });
@@ -457,7 +638,7 @@ function sprich(text) {
   if (st) u.voice = st;
   let grenzen = false, plan = null;
   u.onstart = () => {
-    status('Nero spricht …');
+    status(hinweis ? 'Gerätestimme, weil: ' + hinweis : 'Nero spricht …');
     plan = setTimeout(() => { if (!grenzen) planen(woerter, rate, performance.now()); }, 220);
   };
   u.onboundary = e => {
@@ -466,13 +647,45 @@ function sprich(text) {
     const wo = woerter.find(x => e.charIndex >= x.i && e.charIndex < x.i + x.w.length) || woerter.find(x => x.i >= e.charIndex);
     if (wo) wortImpulse(wo.w, performance.now(), wortDauer(wo.w, rate));
   };
-  const ende = () => { clearTimeout(plan); status('Tippe auf „Sprich“.'); };
+  const ende = () => { clearTimeout(plan); status(hinweis ? 'Hinweis: ' + hinweis : 'Tippe auf „Sprich“.'); };
   u.onend = ende; u.onerror = ende;
   speechSynthesis.speak(u);
 }
-window.sprich = sprich;
 
-$('#sprich').addEventListener('click', () => sprich($('#text').value));
+let auftrag = 0;
+async function sprich(text) {
+  text = (text || '').trim() || TESTSATZ;
+  const nr = ++auftrag;
+  spieler.pause(); speechSynthesis?.cancel?.(); Z.impulse = []; huelle = null;
+  if (anbieter === 'geraet') return sprichGeraet(text);
+  const merkmal = [anbieter, kiStimme.value, modellWahl.value, stil.value, text].join('|');
+  try {
+    status('Nero denkt …');
+    let ton = zwischenspeicher.get(merkmal);
+    if (!ton) { ton = await tonHolen(text); zwischenspeicher.set(merkmal, ton); }
+    if (nr !== auftrag) return;
+    if (spieler.src.startsWith('blob:')) URL.revokeObjectURL(spieler.src);
+    spieler.src = URL.createObjectURL(ton.blob);
+    huelle = ton.huelle;
+    if (!huelle) planen(text.split(/\s+/).map(w => ({ w })), 1, performance.now() + 150);
+    await spieler.play();
+    status('Nero spricht …');
+  } catch (e) {
+    if (nr !== auftrag) return;
+    console.warn(e);
+    sprichGeraet(text, e.message || String(e));
+  }
+}
+spieler.addEventListener('ended', () => { huelle = null; status('Tippe auf „Sprich“.'); });
+window.sprich = sprich;
+felderZeigen();
+try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }
+
+$('#sprich').addEventListener('click', () => {
+  // iPhone: Abspielen nur direkt nach dem Tippen erlaubt, darum hier kurz freischalten
+  if (anbieter !== 'geraet' && !spieler.src.startsWith('blob:')) { spieler.src = STILLE; spieler.play().catch(() => { }); }
+  sprich($('#text').value);
+});
 $('#text').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#sprich').click(); } });
 $('#einstellungen').addEventListener('click', () => $('#panel').classList.toggle('offen'));
 </script>
