@@ -178,88 +178,89 @@ vec2 bildpunkt() { vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y
 vec3 hintergrund(vec2 uv) { return mix(NACHTVIOLETT * 1.15, NACHT, smoothstep(0.0, 1.1, length(uv - vec2(0.0, 0.02)))); }
 vec3 begrenzen(vec3 c) { c = c / (1.0 + c * 0.35); return pow(c, vec3(0.92)); }
 </script>
-<script id="fs-kugel" type="x-shader/x-fragment">float R;
-float form(vec3 p, float z) {
-  float amp = (0.014 + 0.045 * uLaut + 0.035 * uTipp) * uLeben;
-  float d = fbm(p * 2.4 + vec3(0.0, z * 0.18, z * 0.14)) - 0.5;
-  d += 0.3 * (rausch(p * 4.5 - z * 0.8) - 0.5) * uLaut;
-  return length(p) - R - d * amp * 2.0;
+<script id="fs-kugel" type="x-shader/x-fragment">
+// Leuchtende Kugel, möglichst wie ein echter Stern: glatte Kugel, Konvektionszellen, Randverdunkelung,
+// weicher Lichthof wie bei einer Kamera, dunkler Sternenhimmel. Nichts dreht sich, die Form bleibt rund.
+vec2 zellen(vec3 p) {                 // Abstand zur nächsten und zweitnächsten Zelle (Worley)
+  vec3 i = floor(p), f = fract(p);
+  float d1 = 8.0, d2 = 8.0;
+  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
+    vec3 g = vec3(float(x), float(y), float(z));
+    vec3 o = vec3(h31(i + g), h31(i + g + 13.7), h31(i + g + 27.1));
+    vec3 r = g + o - f;
+    float d = dot(r, r);
+    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+  }
+  return sqrt(vec2(d1, d2));
+}
+vec3 himmel(vec2 uv) {
+  vec3 col = mix(NACHTVIOLETT * 0.55, vec3(0.012, 0.012, 0.03), smoothstep(0.0, 1.0, length(uv)));
+  for (int l = 0; l < 3; l++) {
+    float dichte = 70.0 + 60.0 * float(l);
+    vec2 g = uv * dichte + float(l) * 17.3, gi = floor(g);
+    float h = h21(gi);
+    if (h > 0.975) {
+      vec2 pos = vec2(h21(gi + 3.1), h21(gi + 7.7)) * 0.7 + 0.15;
+      float d = length(fract(g) - pos);
+      float hell = pow((h - 0.975) / 0.025, 3.0) * (1.0 - float(l) * 0.3);
+      vec3 tint = mix(vec3(0.75, 0.82, 1.0), vec3(1.0, 0.93, 0.86), h21(gi + 1.3));
+      col += tint * hell * exp(-d * d * 900.0) * 0.9;
+    }
+  }
+  return col;
 }
 
-// Leuchtende Kugel wie ein Neutronenstern: glühender Kern, Plasma, großer Schein. Nichts dreht sich.
 void main() {
   vec2 uv = bildpunkt();
   float z = uZeit * uLeben;
-  R = 0.42 * (1.0 + 0.015 * sin(uZeit * 1.1) + 0.06 * uLaut + 0.04 * uTipp);
-
+  float R = 0.40;
   vec3 ro = vec3(0.0, 0.0, 3.0);
   vec3 rd = normalize(vec3(uv, -2.0));
-  mat3 M = dreh(vec2(-uBlick.y * 0.35, uBlick.x * 0.45));
+  mat3 M = dreh(vec2(-uBlick.y * 0.25, uBlick.x * 0.3));
+  float hell = 1.0 + 0.45 * uLaut + 0.3 * uTipp;
 
-  vec3 col = hintergrund(uv);
-  // ferne Sterne
-  vec2 g = uv * 55.0, gi = floor(g);
-  float hs = h21(gi);
-  if (hs > 0.982) col += vec3(0.72, 0.78, 1.0) * (1.0 - smoothstep(0.0, 0.11, length(fract(g) - 0.5))) * (0.25 + 0.25 * sin(uZeit * 1.7 + hs * 60.0));
-
-  // Schein in mehreren Stufen, mit ruhig atmender Korona
-  float b = dot(ro, rd), c = dot(ro, ro) - R * R * 1.35;
+  vec3 col = himmel(uv);
+  float b = dot(ro, rd);
   float abstand = length(ro - b * rd);
   float h = max(abstand - R, 0.0);
-  float hell = 0.9 + 0.8 * uLaut + 0.6 * uTipp;
+  float px = 3.0 / min(uRes.x, uRes.y * 0.82);                 // ungefähr ein Bildpunkt in Weltmaß
+
+  // Korona: feine, ruhige Strahlen nah am Stern, kaum sichtbar
   vec2 richtung = normalize(uv + 1e-5);
-  float korona = 0.7 + 0.3 * rausch(vec3(richtung * 2.6, z * 0.12)) + 0.15 * rausch(vec3(richtung * 7.0, z * 0.2 + 3.0));
-  // nur ein weicher blauer Schein, kein weißer Rand
-  vec3 scheinF = farbe(0.28 + 0.05 * sin(uZeit * 0.25), 1.0 - uFarbe);
-  float schein = (exp(-h * 7.0) * 0.30 * korona + exp(-h * 2.2) * 0.09) * hell;
-  col += scheinF * schein;
+  float strahlen = fbm(vec3(richtung * 3.2, z * 0.02)) * 0.6 + fbm(vec3(richtung * 9.0, z * 0.03 + 5.0)) * 0.4;
+  vec3 koronaF = mix(vec3(0.45, 0.65, 1.0), mix(VIOLETT, TUERKIS, 0.5 + 0.5 * richtung.x), uFarbe * 0.6);
+  col += koronaF * exp(-h * 9.0) * (0.10 + 0.22 * strahlen) * hell;
 
-  float disc = b * b - c;
+  // Lichthof wie bei einer Kamera: glatter Abfall, kein Ring
+  vec3 hofF = mix(vec3(0.62, 0.78, 1.0), BLAU, smoothstep(0.0, 0.5, h));
+  col += hofF * (0.16 / (1.0 + pow(h / 0.035, 2.0)) + 0.05 * exp(-h * 2.5)) * hell;
+
+  // die Kugel selbst
+  float c = dot(ro, ro) - R * R, disc = b * b - c;
   if (disc > 0.0) {
-    float t = -b - sqrt(disc), tEnde = -b + sqrt(disc);
-    bool treffer = false;
-    vec3 p;
-    for (int i = 0; i < 40; i++) {
-      p = ro + rd * t;
-      float d = form(M * p, z);
-      if (d < 0.0015) { treffer = true; break; }
-      t += d * 0.85;
-      if (t > tEnde) break;
-    }
-    if (treffer) {
-      vec3 q = M * p;
-      vec2 e = vec2(0.002, 0.0);
-      vec3 n = normalize(transpose(M) * vec3(
-        form(q + e.xyy, z) - form(q - e.xyy, z),
-        form(q + e.yxy, z) - form(q - e.yxy, z),
-        form(q + e.yyx, z) - form(q - e.yyx, z)));
-      float ndv = max(dot(n, -rd), 0.0);
-      float fres = pow(1.0 - ndv, 2.4);
-
-      // Plasma im Inneren, das langsam fließt
-      float dichte = 0.0, funkeln = 0.0;
-      for (int i = 0; i < 6; i++) {
-        vec3 s = M * (p + rd * (0.05 + 0.1 * float(i)));
-        float wirbel = fbm(s * 2.0 + vec3(z * 0.08, -z * 0.06, z * 0.04) + fbm(s * 1.1 - z * 0.04) * 1.4);
-        dichte += smoothstep(0.38, 0.85, wirbel) * (1.0 - float(i) / 7.0);
-        vec3 zelle = floor(s * 16.0);
-        float hz = h31(zelle);
-        funkeln += step(0.97, hz) * (1.0 - smoothstep(0.05, 0.22, length(fract(s * 16.0) - 0.5))) * (0.5 + 0.5 * sin(uZeit * (1.5 + 3.0 * hz) + hz * 40.0)) * (1.0 - float(i) / 6.0);
-      }
-      dichte /= 3.2;
-
-      float tiefeIn = sqrt(max(R * R - abstand * abstand, 0.0)) / R;   // 1 in der Mitte, 0 am Rand
-      float fl = atan(n.y, n.x) / 6.283 + 0.25 * n.z;
-      vec3 rand = farbe(fl, 1.0 - uFarbe);
-      vec3 kern = mix(mix(TIEFBLAU * 3.0, BLAU * 1.1, smoothstep(0.0, 0.45, tiefeIn)), vec3(0.62, 0.86, 1.0), pow(tiefeIn, 2.2) * 0.85);
-      vec3 k = kern * (0.9 + 0.5 * dichte) * (1.15 + 0.6 * uLaut + 0.4 * uTipp);
-      k = mix(k, mix(TUERKIS * 1.2, farbe(dichte * 0.5 + 0.2, 1.0 - uFarbe) * 1.15, uFarbe * 0.5), smoothstep(0.5, 1.05, dichte) * (1.0 - pow(tiefeIn, 3.0)) * 0.75);
-      k += rand * fres * (1.1 + 0.8 * uLaut + 0.5 * uTipp);
-      k += funkeln * vec3(0.9, 0.97, 1.0) * 0.7;
-      float kante = smoothstep(0.0, 0.08, ndv);
-      col = mix(col, k, kante);
-    }
+    vec3 p = ro + rd * (-b - sqrt(disc));
+    vec3 n = normalize(p);
+    float mu = max(dot(n, -rd), 0.0);
+    vec3 q = M * n;
+    // Konvektionszellen, die sich langsam verändern (keine Drehung)
+    vec2 w = zellen(q * 30.0 + vec3(0.0, 0.0, z * 0.06));
+    float koerner = 1.0 - smoothstep(0.1, 0.75, w.x);            // Zellmitte hell, weich zum Rand
+    float gross = fbm(q * 3.0 + z * 0.015);
+    float fein = fbm(q * 9.0 - z * 0.02);
+    float oberflaeche = 0.88 + 0.07 * koerner * mu + 0.10 * (gross - 0.5) + 0.06 * (fein - 0.5);
+    oberflaeche = mix(1.0, oberflaeche, 0.85 + 0.3 * uLaut);
+    // Randverdunkelung wie bei echten Sternen, zum Rand hin tiefer blau
+    float rand = 1.0 - 0.7 * (1.0 - pow(mu, 0.5));
+    vec3 innen = vec3(0.80, 0.90, 1.0);
+    vec3 aussen = vec3(0.22, 0.42, 1.0);
+    vec3 k = mix(aussen, innen, pow(mu, 0.9)) * rand * oberflaeche * 1.22 * hell;
+    // helle Fackelgebiete nahe am Rand
+    k += vec3(0.5, 0.7, 1.0) * smoothstep(0.62, 0.85, gross) * (1.0 - mu) * 0.25;
+    float kante = smoothstep(0.0, px * 1.5, R - abstand);
+    col = mix(col, k + hofF * 0.08 * hell, kante);
   }
+  // feines Korn gegen Streifen im Verlauf
+  col += (h21(gl_FragCoord.xy + fract(uZeit) * 100.0) - 0.5) * 0.008;
   gl_FragColor = vec4(begrenzen(col), 1.0);
 }
 </script>
