@@ -554,6 +554,7 @@ $('#stimmenholen').addEventListener('click', async () => {
 async function fehlertext(r) {
   let t = '';
   try { const j = await r.json(); t = j.error?.message || j.detail?.message || j.detail || JSON.stringify(j); } catch { }
+  if (r.status >= 500) return 'Der Dienst ist gerade überlastet. Bitte gleich nochmal versuchen.';
   const hinweis = r.status === 401 || r.status === 403 ? 'Schlüssel ungültig oder ohne Berechtigung' : r.status === 429 ? 'Limit erreicht, später nochmal' : 'Fehler ' + r.status;
   return hinweis + (t ? ' (' + String(t).slice(0, 140) + ')' : '');
 }
@@ -564,14 +565,26 @@ async function tonHolen(text) {
   if (!key) throw new Error('Für die Google-Stimme im ⚙ einmal den Gemini-Schlüssel eintragen.');
   const stimme = kiStimme.value;
   if (anbieter === 'gemini') {
-    const modell = modellWahl.value || 'gemini-3.8-flash-tts';
-    const anfrage = sprechConfig => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modell}:generateContent`, {
+    const anfrage = (modell, sprechConfig) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modell}:generateContent`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({ contents: [{ parts: [{ text: (stil.value.trim() ? `Sprich ${stil.value.trim()}: ` : '') + text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: sprechConfig } }),
     });
-    let r = await anfrage({ voiceConfig: { prebuiltVoiceConfig: { voiceName: stimme || 'Charon' } } });
-    if (r.status === 400) r = await anfrage({ voiceConfig: { voice: stimme || 'Charon' } });
-    if (!r.ok) throw new Error(await fehlertext(r));
+    // Ist Google überlastet, kurz warten und nochmal, dann ein anderes Sprachmodell versuchen
+    const kandidaten = [...new Set([modellWahl.value, ...[...modellWahl.options].map(o => o.value), 'gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts', 'gemini-2.5-flash-preview-tts', 'gemini-2.5-pro-preview-tts'].filter(Boolean))];
+    const warte = ms => new Promise(res => setTimeout(res, ms));
+    let r = null;
+    suche: for (const modell of kandidaten) {
+      for (let versuch = 0; versuch < 2; versuch++) {
+        r = await anfrage(modell, { voiceConfig: { prebuiltVoiceConfig: { voiceName: stimme || 'Charon' } } });
+        if (r.status === 400) r = await anfrage(modell, { voiceConfig: { voice: stimme || 'Charon' } });
+        if (r.ok) break suche;
+        if (r.status === 404) continue suche;                       // Modell gibt es nicht (mehr)
+        if (r.status === 429) continue suche;                       // Limit dieses Modells: nächstes probieren
+        if (r.status >= 500) { if (versuch === 0) { status('Google ist gerade ausgelastet, ich versuche es nochmal …'); await warte(1200); continue; } continue suche; }
+        throw new Error(await fehlertext(r));
+      }
+    }
+    if (!r || !r.ok) throw new Error(r && r.status === 429 ? 'Tageslimit der Google-Stimme erreicht. Später nochmal oder eine andere Stimme wählen.' : 'Google ist gerade überlastet. Bitte gleich nochmal versuchen.');
     const j = await r.json();
     const teil = (j.candidates?.[0]?.content?.parts || []).find(p => p.inlineData);
     if (!teil) throw new Error('Keine Sprache in der Antwort.');
