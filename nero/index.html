@@ -64,11 +64,11 @@
   <label for="form">Gestalt</label>
   <select id="form"><option value="nero">Nero mit Augen</option><option value="kugel">Glas-Kugel</option></select>
   <label for="hintergrund">Hintergrund</label>
-  <select id="hintergrund"><option value="hell">Hell</option><option value="dunkel">Dunkel</option><option value="auto">wie das Gerät</option></select>
+  <select id="hintergrund"><option value="dunkel">Dunkel</option><option value="hell">Hell</option><option value="auto">wie das Gerät</option></select>
   <label for="anbieter">Stimme von</label>
   <select id="anbieter">
-    <option value="gemini">Google (Gemini)</option>
     <option value="frei">Freie Stimme (auf dem Gerät, ohne Grenze)</option>
+    <option value="gemini">Google (Gemini)</option>
     <option value="geraet">Gerät (kostenlos, ohne Schlüssel)</option>
     <option value="openai">OpenAI</option>
     <option value="elevenlabs">ElevenLabs</option>
@@ -99,6 +99,7 @@
   <div class="feld" data-fuer="geraet gemini openai elevenlabs frei">
     <label for="klang">Klang</label>
     <select id="klang">
+      <option value="nero">Nero: hell und neutral (Standard)</option>
       <option value="natuerlich">Natürlich: die Stimme pur</option>
       <option value="fabel">Fabelwesen: heller, neutral, schimmernd</option>
       <option value="geheimnisvoll">Mit etwas Hall</option>
@@ -117,9 +118,9 @@
   <p class="feld" data-fuer="openai">Schlüssel auf platform.openai.com unter „API keys“. Kostet etwa 1,5 Cent pro Minute Sprache.</p>
   <p class="feld" data-fuer="elevenlabs">Schlüssel auf elevenlabs.io unter „Developers → API Keys“. Kostenlos rund 10 Minuten Sprache im Monat.</p>
   <label for="farbe">Farbe: Blau ↔ ganzer Antinight Verlauf</label>
-  <input id="farbe" type="range" min="0" max="1" step="0.05" value="0.35">
+  <input id="farbe" type="range" min="0" max="1" step="0.05" value="1">
   <label for="leben">Lebendigkeit</label>
-  <input id="leben" type="range" min="0.3" max="2" step="0.05" value="1">
+  <input id="leben" type="range" min="0.3" max="2" step="0.05" value="2">
   <p>Nero als runde Glaskugel mit leuchtenden Augen, die blinzeln und deinem Finger folgen; beim Sprechen leuchtet er auf. Wahlweise die blaue Glas-Kugel. Stimme vom Gerät: Apple gibt Webseiten nur die eingebauten Stimmen frei, keine Siri-Stimmen; nachgeladene „Premium“-Stimmen erscheinen in Safari oft nicht. Natürlicher klingt die Google-Stimme (Gemini).</p>
 </div>
 <div id="buehne"><canvas id="leinwand"></canvas><div id="fehler">Dieses Gerät kann die Kugel nicht zeichnen (WebGL fehlt).</div></div>
@@ -394,11 +395,10 @@ groesse();
 
 // Zustand
 for (const k of ['nero-gestalt', 'nero-stand-gestalt']) localStorage.removeItem(k);
-if (localStorage.getItem('nero-stand-hell') !== '1') { localStorage.setItem('nero-hintergrund', 'hell'); localStorage.setItem('nero-stand-hell', '1'); }
 // Hell oder dunkel (Standard: hell)
-let istHell = true;
+let istHell = false;
 const hgWahl = $('#hintergrund');
-hgWahl.value = localStorage.getItem('nero-hintergrund') || 'hell';
+hgWahl.value = localStorage.getItem('nero-hintergrund') || 'dunkel';
 const hellAnfrage = matchMedia('(prefers-color-scheme: light)');
 function hintergrundSetzen() {
   istHell = hgWahl.value === 'hell' || (hgWahl.value === 'auto' && hellAnfrage.matches);
@@ -408,7 +408,7 @@ function hintergrundSetzen() {
 hgWahl.addEventListener('change', () => { localStorage.setItem('nero-hintergrund', hgWahl.value); hintergrundSetzen(); });
 hellAnfrage.addEventListener?.('change', hintergrundSetzen);
 hintergrundSetzen();
-const Z = { laut: 0, tipp: 0, blick: [0, 0], blickZiel: [0, 0], farbe: 0.35, leben: 1, impulse: [], form: localStorage.getItem('nero-form') || 'nero', lid: 1, naechstesBlinzeln: 0 };
+const Z = { laut: 0, tipp: 0, blick: [0, 0], blickZiel: [0, 0], farbe: 1, leben: 2, impulse: [], form: localStorage.getItem('nero-form') || 'nero', lid: 1, naechstesBlinzeln: 0 };
 $('#form').value = Z.form;
 $('#form').addEventListener('change', e => { Z.form = e.target.value; localStorage.setItem('nero-form', Z.form); });
 
@@ -484,10 +484,10 @@ const KI_STIMMEN = {
   openai: [['onyx', 'sehr tief'], ['cedar', 'ruhig, tief'], ['ballad', 'weich, getragen'], ['sage', 'sanft'], ['marin', 'klar, natürlich'], ['ash', 'warm'], ['coral', 'freundlich'], ['verse', 'lebhaft'], ['alloy', 'neutral'], ['echo', 'ruhig'], ['nova', 'hell'], ['shimmer', 'hell'], ['fable', 'erzählend']],
   elevenlabs: [],
 };
-const KLAENGE = { goettlich: { tiefe: 0.9, raum: 0.7, tonhoehe: 0.7, tempo: 0.88 }, geheimnisvoll: { tiefe: 0.95, raum: 0.4, tonhoehe: 0.8, tempo: 0.93 }, natuerlich: { tiefe: 1, raum: 0, tonhoehe: 0.95, tempo: 1 }, fabel: { tiefe: 1.3, raum: 0.22, tonhoehe: 1.3, tempo: 0.95, schimmer: 1 } };
+const KLAENGE = { goettlich: { tiefe: 0.9, raum: 0.7, tonhoehe: 0.7, tempo: 0.88 }, geheimnisvoll: { tiefe: 0.95, raum: 0.4, tonhoehe: 0.8, tempo: 0.93 }, natuerlich: { tiefe: 1, raum: 0, tonhoehe: 0.95, tempo: 1 }, nero: { tiefe: 1.32, raum: 0, tonhoehe: 1.3, tempo: 0.95 }, fabel: { tiefe: 1.3, raum: 0.22, tonhoehe: 1.3, tempo: 0.95, schimmer: 1 } };
 const klangWahl = $('#klang'), tiefeR = $('#tiefe'), raumR = $('#raum');
 if (merk('stand') !== '2') { for (const k of ['klang', 'tiefe', 'raum']) localStorage.removeItem('nero-' + k); if (!merk('schluessel-gemini') && merk('anbieter') === 'geraet') localStorage.removeItem('nero-anbieter'); merk('stand', '2'); }
-klangWahl.value = merk('klang') || 'natuerlich';
+klangWahl.value = merk('klang') || 'nero';
 tiefeR.value = merk('tiefe') || KLAENGE[klangWahl.value]?.tiefe || 1;
 raumR.value = merk('raum') || KLAENGE[klangWahl.value]?.raum || 0;
 klangWahl.addEventListener('change', () => {
@@ -497,7 +497,7 @@ klangWahl.addEventListener('change', () => {
 });
 for (const r of [tiefeR, raumR]) r.addEventListener('input', () => { merk(r.id, r.value); klangWahl.value = 'eigen'; merk('klang', 'eigen'); });
 const anbieterWahl = $('#anbieter'), kiStimme = $('#kistimme'), schluessel = $('#schluessel'), stil = $('#stil'), modellWahl = $('#modell');
-let anbieter = merk('anbieter') || 'gemini';
+let anbieter = merk('anbieter') || 'frei';
 anbieterWahl.value = anbieter;
 stil.value = merk('stil') || stil.value;
 
@@ -514,8 +514,8 @@ function felderZeigen() {
   if (anbieter === 'gemini') modelleHolen();
 }
 function klangSetzen(k) { klangWahl.value = k; merk('klang', k); const w = KLAENGE[k]; if (w) { tiefeR.value = w.tiefe; raumR.value = w.raum; merk('tiefe', w.tiefe); merk('raum', w.raum); } }
-if (merk('stand-fabel') !== '1') { if (anbieter === 'frei') klangSetzen('fabel'); merk('stand-fabel', '1'); }
-anbieterWahl.addEventListener('change', () => { anbieter = anbieterWahl.value; merk('anbieter', anbieter); if (anbieter === 'frei' && klangWahl.value === 'natuerlich') klangSetzen('fabel'); felderZeigen(); });
+
+anbieterWahl.addEventListener('change', () => { anbieter = anbieterWahl.value; merk('anbieter', anbieter); if (anbieter === 'frei' && klangWahl.value === 'natuerlich') klangSetzen('nero'); if (anbieter !== 'frei' && klangWahl.value === 'nero') klangSetzen('natuerlich'); felderZeigen(); });
 schluessel.addEventListener('change', () => { merk('schluessel-' + anbieter, schluessel.value.trim()); if (anbieter === 'gemini') modelleHolen(true); });
 kiStimme.addEventListener('change', () => merk('kistimme-' + anbieter, kiStimme.value));
 stil.addEventListener('change', () => merk('stil', stil.value));
