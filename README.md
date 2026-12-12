@@ -14,7 +14,7 @@ Das Original der Seite liegt im privaten Repository unter `Tabelle/index.html`. 
 
 ## Nero
 
-Nero als Sternennebel (wahlweise Stern) mit Stimme liegt im Ordner `nero/` (eine einzige Datei `index.html`):
+Nero als blaue Glas-Kugel mit Stimme liegt im Ordner `nero/` (eine einzige Datei `index.html`):
 
 **Adresse:** https://antinightsystem.github.io/antinight-tabelle/nero/
 
