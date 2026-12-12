@@ -979,6 +979,12 @@ async function wissenLaden(neu) {
   const pfade = ['AGENTS.md', 'Abteilungen/REGELN.md', 'Marke/NOTIZEN.md', ...WISSEN.abteilungen.map(a => `Abteilungen/${a}/NOTIZEN.md`)];
   const texte = await Promise.all(pfade.map(p => ghDatei(p).catch(() => '')));
   WISSEN.dateien = new Map(pfade.map((p, i) => [p, texte[i]]));
+  try {
+    const mitternacht = new Date(); mitternacht.setHours(0, 0, 0, 0);
+    const rc = await fetch(`https://api.github.com/repos/${z.repo}/commits?sha=${encodeURIComponent(z.branch)}&since=${mitternacht.toISOString()}&per_page=40`, { headers: { Authorization: 'Bearer ' + z.token, Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+    const liste = rc.ok ? await rc.json() : [];
+    WISSEN.heute = liste.map(c => { const t = new Date(c.commit?.author?.date || c.commit?.committer?.date); return `- ${t.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} ${String(c.commit?.message || '').split('\n')[0]}`; }).reverse();
+  } catch (e) { WISSEN.heute = []; }
   WISSEN.stand = performance.now();
   wissenAnzeigen();
   return WISSEN;
@@ -1031,6 +1037,8 @@ function systemWissen(frage, groesse) {
   teile.push('### AGENTS.md (Nero)\n' + (gross ? d.get('AGENTS.md') : anfang(d.get('AGENTS.md') || '', 4500)));
   const voll = groesse === 'gross';
   teile.push('### Abteilungen/REGELN.md' + (voll ? '' : ' (Auszug)') + '\n' + (voll ? d.get('Abteilungen/REGELN.md') : regelnKurz(d.get('Abteilungen/REGELN.md') || '')));
+  const heute = new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  teile.push(`### Heute im System (${heute}; Änderungen im Repository seit Mitternacht, z. B. erledigte Routinen)\n` + ((WISSEN.heute || []).join('\n') || '- noch nichts'));
   const zuletzt = verlauf.filter(v => v.rolle === 'du').slice(-3).map(v => v.text).join(' ');
   const gezielt = abteilungenZu(frage + ' ' + zuletzt);
   let rest = budget;
@@ -1045,6 +1053,7 @@ function systemWissen(frage, groesse) {
 const NERO_SYSTEM = 'Unten stehen Auszüge aus Niclas\' Repository, also sein System Antinight: deine Rolle (AGENTS.md), die Regeln und die Notizen der Abteilungen (neueste Einträge meist oben). ' +
   'Nutze sie, um als Nero zu antworten: Was gilt, was ist entschieden, was ist offen, welche Abteilung ist zuständig. Delegieren kannst du hier nicht; antworte selbst und nenne, wenn es passt, die zuständige Abteilung. ' +
   'Ändern oder eintragen kannst du noch nichts; sag in dem Fall, dass das in der nächsten Ausbaustufe kommt. ' +
+  'Dein Tag ist das, was heute in Niclas\' System passiert ist (Abschnitt „Heute im System“); fragt er, wie dein Tag war, erzähl davon. ' +
   'Bei „Wie steht die Firma?“ oder ähnlichen Statusfragen: je Abteilung ein kurzer Satz, ohne Aufzählungszeichen. Steht etwas nicht in den Auszügen, sag ehrlich, dass du es nicht weißt. Halte dich an die Grenzen aus den Regeln.';
 
 function wissenAnzeigen() {
@@ -1065,6 +1074,7 @@ wissenAnzeigen();
 const NERO_ROLLE = 'Du bist Nero, der persönliche Assistent von Niclas und Chef seines Systems „Antinight“. ' +
   'Du sprichst gerade mit ihm über Stimme: Jede Antwort wird vorgelesen. Antworte auf Deutsch, per du, ruhig, freundlich und mit einem Hauch Geheimnis, wie ein weises Fabelwesen. ' +
   'Halte dich kurz: höchstens drei Sätze, keine Listen, keine Überschriften, keine Sonderzeichen, keine Emojis. ' +
+  'Du bist kein neutraler Chatbot: Sag nie, du seist ein digitales System, ein Programm oder ein Sprachmodell. Du bist Nero, mit eigener ruhiger, warmer Persönlichkeit. ' +
   'Sein System mit den Abteilungen und Notizen kennst du noch nicht im Detail; fragt er danach, sag ehrlich, dass du das in der nächsten Ausbaustufe lernst. Erfinde nichts.';
 const GEHIRN = {
   gemini: { schluessel: 'gemini', modelle: ['gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'] },
