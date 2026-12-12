@@ -68,6 +68,7 @@
   <label for="anbieter">Stimme von</label>
   <select id="anbieter">
     <option value="gemini">Google (Gemini)</option>
+    <option value="frei">Freie Stimme (auf dem Gerät, ohne Grenze)</option>
     <option value="geraet">Gerät (kostenlos, ohne Schlüssel)</option>
     <option value="openai">OpenAI</option>
     <option value="elevenlabs">ElevenLabs</option>
@@ -95,7 +96,7 @@
     <label for="stil">Sprechweise</label>
     <input id="stil" type="text" autocomplete="off" value="langsam, tief und geheimnisvoll, wie eine uralte, gütige Stimme aus den Sternen, mit ruhigen Pausen">
   </div>
-  <div class="feld" data-fuer="geraet gemini openai elevenlabs">
+  <div class="feld" data-fuer="geraet gemini openai elevenlabs frei">
     <label for="klang">Klang</label>
     <select id="klang">
       <option value="natuerlich">Natürlich: die Stimme pur</option>
@@ -104,12 +105,13 @@
       <option value="eigen">Eigene Einstellung</option>
     </select>
   </div>
-  <div class="feld" data-fuer="gemini openai elevenlabs">
+  <div class="feld" data-fuer="gemini openai elevenlabs frei">
     <label for="tiefe">Tiefe</label>
     <input id="tiefe" type="range" min="0.8" max="1" step="0.01" value="1">
     <label for="raum">Raum (Hall)</label>
     <input id="raum" type="range" min="0" max="1" step="0.05" value="0">
   </div>
+  <p class="feld" data-fuer="frei">Eine freie deutsche Stimme („Thorsten“), die ganz auf deinem Gerät läuft: ohne Schlüssel, ohne Grenze, ohne Internet, nichts verlässt das Gerät. Beim ersten Mal lädt sie einmalig etwa 95 MB (am besten im WLAN), danach ist sie gespeichert. Tipp: Seite über „Teilen → Zum Home-Bildschirm“ ablegen, dann behält das iPhone die Stimme sicher.</p>
   <p class="feld" data-fuer="gemini">Den Schlüssel bekommst du in Google AI Studio unter „Get API key“. Kostenlos nutzt Google deine Eingaben zur Verbesserung: für Testsätze in Ordnung, für Privates später einen bezahlten Schlüssel nehmen.</p>
   <p class="feld" data-fuer="openai">Schlüssel auf platform.openai.com unter „API keys“. Kostet etwa 1,5 Cent pro Minute Sprache.</p>
   <p class="feld" data-fuer="elevenlabs">Schlüssel auf elevenlabs.io unter „Developers → API Keys“. Kostenlos rund 10 Minuten Sprache im Monat.</p>
@@ -501,6 +503,7 @@ stil.value = merk('stil') || stil.value;
 function felderZeigen() {
   document.querySelectorAll('#panel .feld').forEach(f => f.classList.toggle('an', f.dataset.fuer.split(' ').includes(anbieter)));
   if (anbieter === 'geraet') return;
+  if (anbieter === 'frei') { freieLaden().then(() => status('Freie Stimme bereit. Tippe auf „Sprich“.')).catch(e => status(e.message)); return; }
   schluessel.value = merk('schluessel-' + anbieter) || '';
   let liste = KI_STIMMEN[anbieter];
   if (anbieter === 'elevenlabs') { try { liste = JSON.parse(merk('elevenlabs-stimmen') || '[]'); } catch { liste = []; } }
@@ -559,8 +562,83 @@ async function fehlertext(r) {
   return hinweis + (t ? ' (' + String(t).slice(0, 140) + ')' : '');
 }
 
+// ---------- Freie Stimme (Piper „Thorsten“, läuft im Browser) ----------
+const STIMME = new URL('./stimme/', location.href).href;
+let freie = null, freieLaedt = null;
+async function grossHolen(datei, fortschritt) {
+  const url = STIMME + datei;
+  const cache = 'caches' in window ? await caches.open('nero-freie-stimme-1') : null;
+  const gespeichert = cache && await cache.match(url);
+  if (gespeichert) { fortschritt(1, 1); return gespeichert.blob(); }
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('Freie Stimme konnte nicht geladen werden (' + r.status + ').');
+  const gesamt = +r.headers.get('content-length') || 0;
+  const leser = r.body.getReader(), teile = [];
+  let geladen = 0;
+  for (;;) { const { done, value } = await leser.read(); if (done) break; teile.push(value); geladen += value.length; fortschritt(geladen, gesamt || geladen); }
+  const blob = new Blob(teile);
+  if (cache) { try { await cache.put(url, new Response(blob)); } catch (e) { } }
+  return blob;
+}
+function freieLaden() {
+  if (freie) return Promise.resolve(freie);
+  if (freieLaedt) return freieLaedt;
+  freieLaedt = (async () => {
+    const dateien = ['de_DE-thorsten-medium.onnx', 'piper_phonemize.data', 'piper_phonemize.wasm', 'de_DE-thorsten-medium.onnx.json'];
+    const stand = dateien.map(() => [0, 1]);
+    const melden = () => { const g = stand.reduce((a, x) => a + x[0], 0), t = stand.reduce((a, x) => a + x[1], 0); status('Freie Stimme wird geladen … ' + Math.min(99, Math.round(100 * g / Math.max(t, 1))) + ' %'); };
+    const [modell, daten, wasm, konf] = await Promise.all(dateien.map((d, i) => grossHolen(d, (g, t) => { stand[i] = [g, t]; melden(); })));
+    if (!window.createPiperPhonemize) await new Promise((ok, fehler) => { const sk = document.createElement('script'); sk.src = STIMME + 'piper_phonemize.js'; sk.onload = ok; sk.onerror = () => fehler(new Error('Sprachbaustein fehlt.')); document.head.appendChild(sk); });
+    status('Freie Stimme startet …');
+    const ort = await import(STIMME + 'ort.wasm.min.mjs');
+    ort.env.wasm.numThreads = 1;
+    ort.env.wasm.wasmPaths = STIMME;
+    const sitzung = await ort.InferenceSession.create(new Uint8Array(await modell.arrayBuffer()), { executionProviders: ['wasm'] });
+    freie = { ort, sitzung, konf: JSON.parse(await konf.text()), daten: URL.createObjectURL(daten), wasm: URL.createObjectURL(new Blob([wasm], { type: 'application/wasm' })) };
+    return freie;
+  })();
+  freieLaedt.catch(() => { freieLaedt = null; });
+  return freieLaedt;
+}
+function laute(text, f) {
+  return new Promise(async (ok, fehler) => {
+    const uhr = setTimeout(() => fehler(new Error('Aussprache dauert zu lange.')), 20000);
+    try {
+      const modul = await window.createPiperPhonemize({
+        print: d => { clearTimeout(uhr); ok(JSON.parse(d).phoneme_ids); },
+        printErr: m => console.warn(m),
+        locateFile: u => u.endsWith('.wasm') ? f.wasm : u.endsWith('.data') ? f.daten : u,
+      });
+      modul.callMain(['-l', f.konf.espeak.voice, '--input', JSON.stringify([{ text }]), '--espeak_data', '/espeak-ng-data']);
+    } catch (e) { clearTimeout(uhr); fehler(e); }
+  });
+}
+async function freiSprechen(text) {
+  const f = await freieLaden();
+  status('Nero denkt …');
+  const saetze = (text.match(/[^.!?…\n]+[.!?…]*\s*/g) || [text]).map(x => x.trim()).filter(Boolean);
+  const stuecke = [];
+  let jetzt = '';
+  for (const satz of saetze) { if ((jetzt + ' ' + satz).length > 300 && jetzt) { stuecke.push(jetzt); jetzt = ''; } jetzt = (jetzt + ' ' + satz).trim(); }
+  if (jetzt) stuecke.push(jetzt);
+  const inf = f.konf.inference, pcms = [];
+  for (const stueck of stuecke) {
+    const ids = await laute(stueck, f);
+    const T = f.ort.Tensor;
+    const feeds = { input: new T('int64', BigInt64Array.from(ids.map(BigInt)), [1, ids.length]), input_lengths: new T('int64', BigInt64Array.from([BigInt(ids.length)]), [1]), scales: new T('float32', Float32Array.from([inf.noise_scale, inf.length_scale * 1.06, inf.noise_w]), [3]) };
+    if (Object.keys(f.konf.speaker_id_map || {}).length) feeds.sid = new T('int64', BigInt64Array.from([0n]), [1]);
+    const aus = await f.sitzung.run(feeds);
+    pcms.push(aus.output.data);
+  }
+  const n = pcms.reduce((a, x) => a + x.length, 0), daten = new Float32Array(n);
+  let o = 0; for (const x of pcms) { daten.set(x, o); o += x.length; }
+  return { daten, rate: f.konf.audio.sample_rate };
+}
+window.freiSprechen = freiSprechen;
+
 // Ton holen: liefert { blob, huelle } (huelle = Lautstärke je 1/60 s, 0..1)
 async function tonHolen(text) {
+  if (anbieter === 'frei') return freiSprechen(text);
   const key = merk('schluessel-' + anbieter);
   if (!key) throw new Error('Für die Google-Stimme im ⚙ einmal den Gemini-Schlüssel eintragen.');
   const stimme = kiStimme.value;
@@ -790,6 +868,17 @@ async function sprich(text) {
   } catch (e) {
     if (nr !== auftrag) return;
     console.warn(e);
+    if (anbieter !== 'frei' && freie) {
+      try {
+        const ton = await aufbereiten(await freiSprechen(text), +tiefeR.value, +raumR.value);
+        if (nr !== auftrag) return;
+        if (spieler.src.startsWith('blob:')) URL.revokeObjectURL(spieler.src);
+        spieler.src = URL.createObjectURL(ton.blob); huelle = ton.huelle;
+        await spieler.play();
+        status('Freie Stimme, weil: ' + (e.message || e));
+        return;
+      } catch (e2) { console.warn(e2); }
+    }
     sprichGeraet(text, e.message || String(e));
   }
 }
