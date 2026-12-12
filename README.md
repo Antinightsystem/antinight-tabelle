@@ -14,7 +14,7 @@ Das Original der Seite liegt im privaten Repository unter `Tabelle/index.html`. 
 
 ## Nero
 
-Nero als leuchtende Kugel mit Stimme liegt im Ordner `nero/` (eine einzige Datei `index.html`):
+Nero als Neutronenstern (wahlweise Kugel) mit Stimme liegt im Ordner `nero/` (eine einzige Datei `index.html`):
 
 **Adresse:** https://antinightsystem.github.io/antinight-tabelle/nero/
 

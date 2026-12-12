@@ -49,13 +49,15 @@
   <button id="einstellungen" aria-label="Einstellungen">⚙</button>
 </header>
 <div id="panel">
+  <label for="gestalt">Gestalt</label>
+  <select id="gestalt"><option value="stern">Neutronenstern</option><option value="kugel">Kugel</option></select>
   <label for="stimme">Stimme</label>
   <select id="stimme"></select>
   <label for="farbe">Farbe: Blau ↔ ganzer Antinight Verlauf</label>
   <input id="farbe" type="range" min="0" max="1" step="0.05" value="0.35">
   <label for="leben">Lebendigkeit</label>
   <input id="leben" type="range" min="0.3" max="2" step="0.05" value="1">
-  <p>Nero als Kugel. Sie atmet, folgt deinem Finger und pulsiert, wenn Nero spricht. Die Stimme kommt vorerst vom Gerät. Auf dem iPhone klingen die Stimmen mit „Erweitert“ oder „Premium“ am besten (Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen → Deutsch).</p>
+  <p>Nero als Neutronenstern oder als Kugel. Der Stern dreht sich, seine Strahlen streichen durch den Raum und blitzen auf, wenn sie zu dir zeigen; beim Sprechen dreht er schneller und leuchtet. Die Kugel atmet und pulsiert beim Sprechen. Beide folgen deinem Finger. Die Stimme kommt vorerst vom Gerät. Auf dem iPhone klingen die Stimmen mit „Erweitert“ oder „Premium“ am besten (Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen → Deutsch).</p>
 </div>
 <div id="buehne"><canvas id="leinwand"></canvas><div id="fehler">Dieses Gerät kann die Kugel nicht zeichnen (WebGL fehlt).</div></div>
 <div id="status">Tippe auf „Sprich“.</div>
@@ -68,7 +70,7 @@
 attribute vec2 a;
 void main() { gl_Position = vec4(a, 0.0, 1.0); }
 </script>
-<script id="fs" type="x-shader/x-fragment">
+<script id="fs-gemeinsam" type="x-shader/x-fragment">
 precision highp float;
 uniform vec2 uRes;
 uniform float uZeit;
@@ -77,6 +79,11 @@ uniform float uTipp;     // kurzer Impuls bei Berührung
 uniform vec2 uBlick;     // wohin die Kugel schaut (-1..1)
 uniform float uFarbe;    // 0 = Blau, 1 = ganzer Verlauf
 uniform float uLeben;    // Bewegung
+uniform vec3 uMag;       // Magnetachse des Sterns
+uniform vec3 uE1;
+uniform vec3 uE2;
+uniform vec3 uAchse;     // Drehachse des Sterns
+uniform float uDreh;     // Drehwinkel
 
 const vec3 NACHT = vec3(0.039, 0.039, 0.102);
 const vec3 NACHTVIOLETT = vec3(0.118, 0.106, 0.294);
@@ -107,7 +114,13 @@ vec3 verlauf(float t) {
 }
 vec3 farbe(float t, float blauAnteil) { return mix(verlauf(t), mix(BLAU, TUERKIS, 0.5 + 0.5 * sin(t * 6.283)), blauAnteil); }
 
-float R;
+float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+vec3 umAchse(vec3 v, vec3 k, float a) { return v * cos(a) + cross(k, v) * sin(a) + k * dot(k, v) * (1.0 - cos(a)); }
+vec2 bildpunkt() { vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y * 0.82); uv.y -= 0.06; return uv; }
+vec3 hintergrund(vec2 uv) { return mix(NACHTVIOLETT * 1.15, NACHT, smoothstep(0.0, 1.1, length(uv - vec2(0.0, 0.02)))); }
+vec3 begrenzen(vec3 c) { c = c / (1.0 + c * 0.35); return pow(c, vec3(0.92)); }
+</script>
+<script id="fs-kugel" type="x-shader/x-fragment">float R;
 float form(vec3 p, float z) {
   float amp = (0.018 + 0.05 * uLaut + 0.04 * uTipp) * uLeben;
   float d = fbm(p * 2.1 + vec3(0.0, z * 0.22, z * 0.17)) - 0.5;
@@ -116,8 +129,7 @@ float form(vec3 p, float z) {
 }
 
 void main() {
-  vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y * 0.82);
-  uv.y -= 0.06;
+  vec2 uv = bildpunkt();
   float z = uZeit * uLeben;
   R = 0.56 * (1.0 + 0.018 * sin(uZeit * 1.25) + 0.06 * uLaut + 0.04 * uTipp);
 
@@ -126,8 +138,7 @@ void main() {
   mat3 M = dreh(vec2(-uBlick.y * 0.35, uBlick.x * 0.45));
 
   // Hintergrund und Schein
-  float bg = length(uv - vec2(0.0, 0.02));
-  vec3 col = mix(NACHTVIOLETT * 1.15, NACHT, smoothstep(0.0, 1.1, bg));
+  vec3 col = hintergrund(uv);
   float b = dot(ro, rd), c = dot(ro, ro) - R * R * 1.35;
   float abstand = length(ro - b * rd);           // kürzester Abstand des Strahls zur Mitte
   vec3 scheinFarbe = farbe(0.3 + 0.05 * sin(uZeit * 0.3), 1.0 - uFarbe);
@@ -190,9 +201,94 @@ void main() {
       col = mix(col + rand * 0.25, k, kante);
     }
   }
-  col = col / (1.0 + col * 0.35);                 // sanft begrenzen
-  col = pow(col, vec3(0.92));
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(begrenzen(col), 1.0);
+}
+</script>
+<script id="fs-stern" type="x-shader/x-fragment">
+void main() {
+  vec2 uv = bildpunkt();
+  mat3 M = dreh(vec2(-uBlick.y * 0.25, uBlick.x * 0.35));
+  vec3 ro = M * vec3(0.0, 0.0, 3.0);
+  vec3 rd = M * normalize(vec3(uv, -2.0));
+  float Rs = 0.13 * (1.0 + 0.06 * uLaut + 0.08 * uTipp);
+  vec3 col = hintergrund(uv);
+
+  // ferne Sterne
+  vec2 g = uv * 55.0, gi = floor(g);
+  float hs = h21(gi);
+  if (hs > 0.982) col += vec3(0.72, 0.78, 1.0) * (1.0 - smoothstep(0.0, 0.11, length(fract(g) - 0.5))) * (0.25 + 0.25 * sin(uZeit * 1.7 + hs * 60.0));
+
+  // Lichtblitz, wenn ein Strahl zu dir zeigt
+  float blitz = pow(abs(dot(uMag, normalize(ro))), 90.0);
+
+  // der Stern selbst
+  float b = dot(ro, rd), c = dot(ro, ro) - Rs * Rs, disc = b * b - c;
+  float tStern = 1e9;
+  float naehe = max(length(ro - b * rd) - Rs, 0.0);
+  float hell = 0.85 + 0.7 * uLaut + 0.6 * uTipp + 1.2 * blitz;
+  vec3 scheinF = mix(vec3(0.80, 0.88, 1.0), farbe(0.27 + 0.06 * sin(uZeit * 0.2), 1.0 - uFarbe), smoothstep(0.0, 0.18, naehe));
+  float schein = exp(-naehe * 26.0) * 0.95 + exp(-naehe * 6.5) * 0.38 + exp(-naehe * 1.8) * 0.12;
+  if (disc > 0.0) {
+    tStern = -b - sqrt(disc);
+    vec3 n = normalize(ro + rd * tStern);
+    vec3 q = umAchse(n, uAchse, -uDreh);
+    float koernung = fbm(q * 7.0 + vec3(0.0, uZeit * 0.12, 0.0));
+    float pol = pow(abs(dot(n, uMag)), 10.0);
+    float ndv = max(dot(n, -rd), 0.0);
+    vec3 sc = mix(BLAU * 1.3, vec3(0.86, 0.93, 1.0), 0.45 + 0.55 * koernung);
+    sc = mix(sc, vec3(1.0), pol * 0.85);
+    sc += farbe(0.3, 1.0 - uFarbe) * pow(1.0 - ndv, 2.0) * 0.9;
+    col = sc * (1.25 + 0.6 * uLaut + 0.5 * uTipp + 0.6 * blitz) + scheinF * 0.25;
+  } else {
+    col += scheinF * schein * hell;
+  }
+
+  // Magnetfeldlinien: in Ebenen durch die Magnetachse
+  for (int k = 0; k < 5; k++) {
+    float phi = float(k) * 0.6283 + 0.3;
+    vec3 dk = cos(phi) * uE1 + sin(phi) * uE2;
+    vec3 nP = cross(uMag, dk);
+    float den = dot(rd, nP);
+    if (abs(den) < 0.0005) continue;
+    float tp = -dot(ro, nP) / den;
+    if (tp < 0.0 || tp > tStern) continue;
+    vec3 P = ro + rd * tp;
+    float x = dot(P, dk), y = dot(P, uMag);
+    float r = length(vec2(x, y));
+    if (r < Rs || r > 1.2) continue;
+    float s2 = (x * x) / (r * r);
+    float L = r / max(s2, 0.001);
+    float schraeg = 1.0 / max(abs(den), 0.2);
+    float theta = atan(abs(x), y);
+    for (int j = 0; j < 3; j++) {
+      float Li = (0.36 + 0.21 * float(j)) * (1.0 + 0.05 * uLaut);
+      float dr = (L - Li) * s2;
+      float w = 0.003 + 0.0045 * r;
+      float linie = exp(-(dr * dr) / (w * w));
+      float fluss = 0.4 + 0.6 * pow(0.5 + 0.5 * sin(theta * 16.0 * sign(x) - uZeit * (2.2 + 5.0 * uLaut) * uLeben + float(k) * 1.7 + float(j) * 2.3), 2.0);
+      vec3 lf = farbe(0.12 + 0.2 * float(j) + 0.04 * float(k), 1.0 - uFarbe);
+      col += lf * linie * fluss * schraeg * (0.28 + 0.55 * uLaut + 0.3 * uTipp) * smoothstep(Rs, Rs * 1.4, r);
+    }
+  }
+
+  // zwei Strahlen entlang der Magnetachse
+  {
+    float bb = dot(rd, uMag), dd = dot(rd, ro), ee = dot(uMag, ro);
+    float den = 1.0 - bb * bb;
+    if (den > 0.0001) {
+      float t = (bb * ee - dd) / den;
+      float s = (ee - bb * dd) / den;
+      float dist = length(ro + rd * t - uMag * s);
+      float as = abs(s);
+      float wid = 0.010 + 0.085 * max(as - Rs, 0.0);
+      float kern = exp(-(dist * dist) / (wid * wid));
+      float strahl = kern * smoothstep(Rs * 0.9, Rs * 1.9, as) * exp(-max(as - Rs, 0.0) * 0.85) * (1.0 - smoothstep(1.2, 2.4, as));
+      bool verdeckt = (tStern < 1e8 && t > tStern) || t < 0.0;
+      if (!verdeckt) col += mix(farbe(0.45, 1.0 - uFarbe), vec3(0.88, 0.96, 1.0), 0.75 * exp(-(dist * dist) / (wid * wid * 0.3))) * strahl * (0.75 + 1.3 * uLaut + 0.5 * uTipp);
+    }
+  }
+  col += vec3(0.55, 0.7, 1.0) * blitz * 0.18;   // kurzes Aufleuchten des ganzen Bildes
+  gl_FragColor = vec4(begrenzen(col), 1.0);
 }
 </script>
 
@@ -205,25 +301,28 @@ const status = t => { $('#status').textContent = t; };
 // ---------- Zeichnen ----------
 const cv = $('#leinwand');
 const gl = cv.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'high-performance' });
-const U = {};
+const PROG = {};
+const UNI = ['uRes', 'uZeit', 'uLaut', 'uTipp', 'uBlick', 'uFarbe', 'uLeben', 'uMag', 'uE1', 'uE2', 'uAchse', 'uDreh'];
 if (!gl) { $('#fehler').style.display = 'flex'; }
 else {
   const sh = (typ, quelle) => { const s = gl.createShader(typ); gl.shaderSource(s, quelle); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
-  let fsQuelle = $('#fs').textContent;
   // WebGL 1 kennt transpose() nicht
-  fsQuelle = fsQuelle.replace('precision highp float;', 'precision highp float;\nmat3 transpose(mat3 m) { return mat3(m[0][0], m[1][0], m[2][0], m[0][1], m[1][1], m[2][1], m[0][2], m[1][2], m[2][2]); }');
-  const pr = gl.createProgram();
-  gl.attachShader(pr, sh(gl.VERTEX_SHADER, $('#vs').textContent));
-  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fsQuelle));
-  gl.linkProgram(pr);
-  gl.useProgram(pr);
+  const gemeinsam = $('#fs-gemeinsam').textContent.replace('precision highp float;', 'precision highp float;\nmat3 transpose(mat3 m) { return mat3(m[0][0], m[1][0], m[2][0], m[0][1], m[1][1], m[2][1], m[0][2], m[1][2], m[2][2]); }');
+  const vs = sh(gl.VERTEX_SHADER, $('#vs').textContent);
   const buf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const loc = gl.getAttribLocation(pr, 'a');
-  gl.enableVertexAttribArray(loc);
-  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-  for (const n of ['uRes', 'uZeit', 'uLaut', 'uTipp', 'uBlick', 'uFarbe', 'uLeben']) U[n] = gl.getUniformLocation(pr, n);
+  for (const name of ['kugel', 'stern']) {
+    try {
+      const pr = gl.createProgram();
+      gl.attachShader(pr, vs);
+      gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, gemeinsam + $('#fs-' + name).textContent));
+      gl.linkProgram(pr);
+      const U = {};
+      for (const n of UNI) U[n] = gl.getUniformLocation(pr, n);
+      PROG[name] = { pr, U, a: gl.getAttribLocation(pr, 'a') };
+    } catch (e) { console.error(name, e); }
+  }
 }
 
 let aufloesung = Math.min(window.devicePixelRatio || 1, 2);
@@ -237,7 +336,19 @@ new ResizeObserver(groesse).observe(cv);
 groesse();
 
 // Zustand
-const Z = { laut: 0, tipp: 0, blick: [0, 0], blickZiel: [0, 0], farbe: 0.35, leben: 1, impulse: [] };
+const Z = { laut: 0, tipp: 0, blick: [0, 0], blickZiel: [0, 0], farbe: 0.35, leben: 1, impulse: [], gestalt: localStorage.getItem('nero-gestalt') || 'stern', dreh: 0 };
+$('#gestalt').value = Z.gestalt;
+$('#gestalt').addEventListener('change', e => { Z.gestalt = e.target.value; localStorage.setItem('nero-gestalt', Z.gestalt); });
+
+// Neutronenstern: Drehachse zum Betrachter geneigt, Magnetachse dazu schräg
+const v3 = {
+  norm: a => { const l = Math.hypot(...a); return a.map(x => x / l); },
+  kreuz: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+  punkt: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+  um: (v, k, w) => { const c = Math.cos(w), s = Math.sin(w), kv = v3.kreuz(k, v), d = v3.punkt(k, v) * (1 - c); return v.map((x, i) => x * c + kv[i] * s + k[i] * d); },
+};
+const ACHSE = v3.norm([0.15, 0.895, 0.42]);
+const MAG0 = v3.norm(v3.um(ACHSE, v3.norm(v3.kreuz(ACHSE, [0, 0, 1])), 60 * Math.PI / 180));
 $('#farbe').addEventListener('input', e => { Z.farbe = +e.target.value; localStorage.setItem('nero-farbe', Z.farbe); });
 $('#leben').addEventListener('input', e => { Z.leben = +e.target.value; localStorage.setItem('nero-leben', Z.leben); });
 for (const [id, k] of [['farbe', 'nero-farbe'], ['leben', 'nero-leben']]) { const v = localStorage.getItem(k); if (v !== null) { $('#' + id).value = v; Z[id] = +v; } }
@@ -275,7 +386,17 @@ function bild(jetzt) {
   Z.tipp *= Math.exp(-dt * 3.2);
   const ruhe = 0.25 * Math.sin(jetzt / 2900) * (1 - Math.min(1, Math.hypot(...Z.blickZiel)));
   for (const k of [0, 1]) Z.blick[k] += ((Z.blickZiel[k] + (k ? ruhe * 0.4 : ruhe)) - Z.blick[k]) * Math.min(1, dt * 3);
-  if (gl) {
+  Z.dreh += dt * (0.85 + 2.6 * Z.laut + 1.5 * Z.tipp) * Z.leben;
+  const P = PROG[Z.gestalt] || PROG.kugel;
+  if (gl && P) {
+    const U = P.U;
+    gl.useProgram(P.pr);
+    gl.enableVertexAttribArray(P.a);
+    gl.vertexAttribPointer(P.a, 2, gl.FLOAT, false, 0, 0);
+    const mag = v3.um(MAG0, ACHSE, Z.dreh);
+    const e1 = v3.norm(v3.kreuz(mag, ACHSE)), e2 = v3.kreuz(mag, e1);
+    gl.uniform3fv(U.uMag, mag); gl.uniform3fv(U.uE1, e1); gl.uniform3fv(U.uE2, e2); gl.uniform3fv(U.uAchse, ACHSE);
+    gl.uniform1f(U.uDreh, Z.dreh);
     gl.uniform2f(U.uRes, cv.width, cv.height);
     gl.uniform1f(U.uZeit, (jetzt - start) / 1000);
     gl.uniform1f(U.uLaut, Z.laut);
