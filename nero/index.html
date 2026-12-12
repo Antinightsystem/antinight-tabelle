@@ -55,6 +55,8 @@
   <button id="einstellungen" aria-label="Einstellungen">⚙</button>
 </header>
 <div id="panel">
+  <label for="form">Gestalt</label>
+  <select id="form"><option value="nero">Nero mit Augen</option><option value="kugel">Glas-Kugel</option></select>
   <label for="anbieter">Stimme von</label>
   <select id="anbieter">
     <option value="gemini">Google (Gemini)</option>
@@ -107,7 +109,7 @@
   <input id="farbe" type="range" min="0" max="1" step="0.05" value="0.35">
   <label for="leben">Lebendigkeit</label>
   <input id="leben" type="range" min="0.3" max="2" step="0.05" value="1">
-  <p>Nero als blaue Glas-Kugel. Sie atmet ruhig, folgt deinem Finger ein wenig und pulsiert, wenn Nero spricht. Stimme vom Gerät: Auf dem iPhone klingen die Stimmen mit „Erweitert“ oder „Premium“ am besten (Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen → Deutsch). Natürlicher klingt die Google-Stimme (Gemini).</p>
+  <p>Nero als runde Glaskugel mit leuchtenden Augen, die blinzeln und deinem Finger folgen; beim Sprechen leuchtet er auf. Wahlweise die blaue Glas-Kugel. Stimme vom Gerät: Auf dem iPhone klingen die Stimmen mit „Erweitert“ oder „Premium“ am besten (Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen → Deutsch). Natürlicher klingt die Google-Stimme (Gemini).</p>
 </div>
 <div id="buehne"><canvas id="leinwand"></canvas><div id="fehler">Dieses Gerät kann die Kugel nicht zeichnen (WebGL fehlt).</div></div>
 <div id="status">Tippe auf „Sprich“.</div>
@@ -170,6 +172,80 @@ vec3 umAchse(vec3 v, vec3 k, float a) { return v * cos(a) + cross(k, v) * sin(a)
 vec2 bildpunkt() { vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y * 0.82); uv.y -= 0.06; return uv; }
 vec3 hintergrund(vec2 uv) { return mix(NACHTVIOLETT * 1.15, NACHT, smoothstep(0.0, 1.1, length(uv - vec2(0.0, 0.02)))); }
 vec3 begrenzen(vec3 c) { c = c / (1.0 + c * 0.35); return pow(c, vec3(0.92)); }
+</script>
+<script id="fs-nero" type="x-shader/x-fragment">
+// Nero mit Augen: weiche, abgerundete Form aus Glas, fließender Farbverlauf, zwei leuchtende Augen.
+uniform float uLid;      // 1 = Augen offen, klein = Blinzeln
+float form(vec2 p, float r) { return length(p) - r; }
+float auge(vec2 p, vec2 b) { float r = min(b.x, b.y); vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+void main() {
+  vec2 uv = bildpunkt();
+  float z = uZeit * uLeben;
+  float S = 0.34 * (1.0 + 0.01 * sin(uZeit * 1.2) + 0.03 * uLaut + 0.02 * uTipp);
+  vec2 p = uv - vec2(0.0, 0.01 + 0.006 * sin(uZeit * 0.8));
+  float px = 1.5 / min(uRes.x, uRes.y * 0.82);
+  vec2 e = vec2(0.0015, 0.0);
+  float f = form(p, S);
+  vec2 g = vec2(form(p + e.xy, S) - form(p - e.xy, S), form(p + e.yx, S) - form(p - e.yx, S)) / (2.0 * e.x);
+  float gl = max(length(g), 1e-4);
+  vec2 gd = g / gl;
+  float d = f / gl;
+  vec2 q = p / S;
+
+  // Hintergrund und farbiger Schein, unten etwas stärker
+  vec3 col = hintergrund(uv);
+  vec3 scheinF = mix(mix(BLAU, TUERKIS, smoothstep(-0.5, 0.2, -uv.x)), VIOLETT, smoothstep(0.1, 0.6, uv.x + uv.y) * 0.5);
+  float aussen = max(d, 0.0);
+  float schein = (exp(-aussen * 9.0) * 0.32 + exp(-aussen * 3.0) * 0.08) * (1.0 + 0.6 * smoothstep(0.1, -0.5, uv.y));
+  float drin = 1.0 - smoothstep(-px, px, d);
+  col += scheinF * schein * (0.9 + 0.6 * uLaut + 0.4 * uTipp) * (1.0 - drin);
+
+  if (drin > 0.0) {
+    // runde Glaskugel
+    float r2 = min(dot(q, q), 1.0);
+    vec3 n = normalize(vec3(q, sqrt(1.0 - r2) * 1.15 + 0.04));
+    float ndv = n.z;
+    float fres = pow(1.0 - ndv, 2.0);
+
+    // fließender Farbverlauf: oben links Türkis, oben rechts Violett, unten rechts Petrol, Mitte Indigo
+    vec2 fl = vec2(fbm(vec3(q * 0.8, z * 0.05)), fbm(vec3(q * 0.8 + 5.0, z * 0.05))) - 0.5;
+    vec2 qq = q + fl * 0.55;
+    vec3 c = vec3(0.30, 0.35, 0.90);
+    c = mix(c, vec3(0.36, 0.86, 0.97), (1.0 - smoothstep(0.0, 1.0, length(qq - vec2(-0.85, 0.5)))));
+    c = mix(c, vec3(0.66, 0.52, 0.95), (1.0 - smoothstep(0.0, 0.85, length(qq - vec2(0.85, 0.8)))) * 0.85);
+    c = mix(c, vec3(0.28, 0.68, 0.78), (1.0 - smoothstep(0.0, 0.95, length(qq - vec2(0.8, -0.6)))) * 0.8);
+    c = mix(c, vec3(0.33, 0.30, 0.90), (1.0 - smoothstep(0.0, 0.9, length(qq - vec2(-0.7, -0.85)))) * 0.6);
+    c = mix(vec3(0.27, 0.45, 0.93), c, 0.7 + 0.3 * uFarbe);
+
+    vec3 L = normalize(vec3(-0.5 + uBlick.x * 0.15, 0.7 + uBlick.y * 0.15, 0.6));
+    vec3 k = c * (0.78 + 0.22 * dot(n, L)) * (1.0 + 0.18 * uLaut);
+    // Glas: heller, lichtdurchlässiger Rand
+    k = mix(k, vec3(0.82, 0.92, 1.0), fres * 0.5);
+    // Licht sammelt sich unten im Glas
+    float kaustik = exp(-pow((d + S * 0.09) / (S * 0.05), 2.0)) * smoothstep(0.2, -0.7, q.y);
+    k += vec3(0.55, 0.92, 1.0) * kaustik * 0.4;
+    // Glanz: weich oben links, scharfe Kante oben
+    float spec = pow(max(dot(reflect(-L, n), vec3(0.0, 0.0, 1.0)), 0.0), 28.0) * 0.4;
+    float weich = exp(-pow(length((q - vec2(-0.42, 0.5)) * vec2(1.0, 1.7)) / 0.32, 2.0)) * 0.2;
+    float kante = exp(-pow((d + S * 0.022) / (S * 0.014), 2.0)) * smoothstep(-0.3, 0.9, q.y) * 0.55;
+    k += vec3(1.0) * (spec + weich + kante);
+    k += (rausch(vec3(q * 45.0, 1.0)) - 0.5) * 0.008;
+
+    // Augen: leuchtende, senkrechte Kapseln, blinzeln, folgen leicht dem Finger
+    vec2 ep = p - uBlick * S * 0.06 - vec2(0.0, S * 0.07);
+    vec2 groesse = vec2(S * 0.085, max(S * 0.15 * uLid, S * 0.012));
+    float aL = auge(ep + vec2(S * 0.28, 0.0), groesse);
+    float aR = auge(ep - vec2(S * 0.28, 0.0), groesse);
+    float a = min(aL, aR);
+    float augen = 1.0 - smoothstep(-px, px, a);
+    float augHell = 1.0 + 0.5 * uLaut + 0.3 * uTipp;
+    k += vec3(0.72, 0.88, 1.0) * (exp(-max(a, 0.0) * 70.0) * 0.55 + exp(-max(a, 0.0) * 18.0) * 0.22) * augHell;
+    k = mix(k, vec3(1.18), augen);
+    col = mix(col, k, drin);
+  }
+  col += (h21(gl_FragCoord.xy + fract(uZeit) * 100.0) - 0.5) * 0.005;
+  gl_FragColor = vec4(col / (1.0 + col * 0.12), 1.0);
+}
 </script>
 <script id="fs-kugel" type="x-shader/x-fragment">float R;
 float form(vec3 p, float z) {
@@ -267,7 +343,7 @@ const status = t => { $('#status').textContent = t; };
 const cv = $('#leinwand');
 const gl = cv.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'high-performance' });
 const PROG = {};
-const UNI = ['uRes', 'uZeit', 'uLaut', 'uTipp', 'uBlick', 'uFarbe', 'uLeben'];
+const UNI = ['uRes', 'uZeit', 'uLaut', 'uTipp', 'uBlick', 'uFarbe', 'uLeben', 'uLid'];
 if (!gl) { $('#fehler').style.display = 'flex'; }
 else {
   const sh = (typ, quelle) => { const s = gl.createShader(typ); gl.shaderSource(s, quelle); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
@@ -277,7 +353,7 @@ else {
   const buf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  for (const name of ['kugel']) {
+  for (const name of ['nero', 'kugel']) {
     try {
       const pr = gl.createProgram();
       gl.attachShader(pr, vs);
@@ -302,7 +378,9 @@ groesse();
 
 // Zustand
 for (const k of ['nero-gestalt', 'nero-stand-gestalt', 'nero-hintergrund']) localStorage.removeItem(k);
-const Z = { laut: 0, tipp: 0, blick: [0, 0], blickZiel: [0, 0], farbe: 0.35, leben: 1, impulse: [] };
+const Z = { laut: 0, tipp: 0, blick: [0, 0], blickZiel: [0, 0], farbe: 0.35, leben: 1, impulse: [], form: localStorage.getItem('nero-form') || 'nero', lid: 1, naechstesBlinzeln: 0 };
+$('#form').value = Z.form;
+$('#form').addEventListener('change', e => { Z.form = e.target.value; localStorage.setItem('nero-form', Z.form); });
 
 $('#farbe').addEventListener('input', e => { Z.farbe = +e.target.value; localStorage.setItem('nero-farbe', Z.farbe); });
 $('#leben').addEventListener('input', e => { Z.leben = +e.target.value; localStorage.setItem('nero-leben', Z.leben); });
@@ -341,7 +419,13 @@ function bild(jetzt) {
   Z.laut += (ziel - Z.laut) * Math.min(1, dt * (ziel > Z.laut ? 18 : 7));
   Z.tipp *= Math.exp(-dt * 3.2);
   for (const k of [0, 1]) Z.blick[k] += (Z.blickZiel[k] * 0.3 - Z.blick[k]) * Math.min(1, dt * 2);
-  const P = PROG.kugel;
+  // Blinzeln: alle paar Sekunden, manchmal doppelt
+  const sek = (jetzt - start) / 1000;
+  if (!Z.naechstesBlinzeln) Z.naechstesBlinzeln = sek + 2.5;
+  if (sek >= Z.naechstesBlinzeln) { Z.blinzelStart = sek; Z.naechstesBlinzeln = sek + (Math.random() < 0.2 ? 0.35 : 2.5 + Math.random() * 3.5); }
+  const bt = sek - (Z.blinzelStart ?? -9);
+  Z.lid = bt >= 0 && bt < 0.17 ? 1 - 0.94 * Math.sin(Math.PI * bt / 0.17) : 1;
+  const P = PROG[Z.form] || PROG.nero || PROG.kugel;
   if (gl && P) {
     const U = P.U;
     gl.useProgram(P.pr);
@@ -354,6 +438,7 @@ function bild(jetzt) {
     gl.uniform2f(U.uBlick, Z.blick[0], Z.blick[1]);
     gl.uniform1f(U.uFarbe, Z.farbe);
     gl.uniform1f(U.uLeben, Z.leben);
+    gl.uniform1f(U.uLid, Z.lid);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   requestAnimationFrame(bild);
