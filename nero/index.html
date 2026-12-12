@@ -51,6 +51,8 @@
   #panel input[type=text], #panel input[type=password] { background: #15122F; color: var(--text); border: 1px solid rgba(160,139,255,.35); border-radius: 8px; padding: 8px; font: inherit; font-size: 15px; outline: none; }
   #panel .feld, #panel .gfeld { display: none; }
   #panel .gfeld.an { display: block; }
+  #panel label.haken { display: flex; gap: 8px; align-items: flex-start; color: var(--text); font-size: 13px; line-height: 1.35; margin-top: 12px; }
+  #panel label.haken input { width: auto; margin-top: 2px; accent-color: #A08BFF; }
   #panel .gfeld label:first-child { margin-top: 10px; }
   #panel .feld label:first-child { margin-top: 10px; }
   #panel .feld.an { display: block; }
@@ -79,17 +81,31 @@
   <select id="gehirn">
     <option value="gemini">Google (Gemini)</option>
     <option value="openai">OpenAI</option>
+    <option value="github">GitHub (kostenlos, Training abschaltbar)</option>
     <option value="openrouter">OpenRouter (viele Modelle)</option>
     <option value="aus">Aus: Nero spricht nur nach</option>
   </select>
-  <div class="gfeld" data-fuer="gemini openai openrouter">
-    <label for="gschluessel">Schlüssel fürs Gehirn (bleibt nur auf diesem Gerät)</label>
-    <input id="gschluessel" type="password" autocomplete="off" spellcheck="false" placeholder="hier einfügen">
+  <div class="gfeld" data-fuer="gemini openai openrouter github">
+    <div class="gfeld an" data-fuer="gemini openai openrouter" id="gschluesselfeld">
+      <label for="gschluessel">Schlüssel fürs Gehirn (bleibt nur auf diesem Gerät)</label>
+      <input id="gschluessel" type="password" autocomplete="off" spellcheck="false" placeholder="hier einfügen">
+    </div>
+    <p id="githubhinweis" hidden>GitHub nutzt deinen GitHub-Schlüssel (siehe „Wissen“). Er braucht dafür zusätzlich die Berechtigung „Models: Read-only“: auf github.com unter Settings → Developer settings → Fine-grained tokens deinen Schlüssel bearbeiten → Account permissions → Models. Kostenlos etwa 150 Fragen am Tag. Training abschalten: auf github.com unter Settings → Copilot die Nutzung deiner Daten fürs Training ausschalten.</p>
     <label for="gmodell">Modell</label>
     <select id="gmodell"></select>
     <button id="neuesgespraech" class="klein" type="button">Gespräch neu beginnen</button>
-    <p>Zuhören: Safari schickt deine Sprache zur Erkennung an Apple. Denken: Kostenlos nutzt Google deine Eingaben zur Verbesserung, also noch nichts Privates sagen; dafür später einen bezahlten Schlüssel nehmen.</p>
+    <label class="haken"><input id="darflesen" type="checkbox"> Dieses Gehirn darf mein System lesen: Es nutzt meine Eingaben nicht zum Training (bezahlter Schlüssel oder Training abgeschaltet).</label>
+    <p>Zuhören: Safari schickt deine Sprache zur Erkennung an Apple. Denken: Kostenlose KI-Dienste nutzen Eingaben oft zur Verbesserung (Google kostenlos immer). Dein System mit Notizen liest Nero deshalb nur, wenn du oben bestätigst, dass dieses Gehirn nicht mit deinen Eingaben trainiert.</p>
   </div>
+  <label>Wissen (dein System aus GitHub)</label>
+  <p id="wissenstand" style="margin-top:0">…</p>
+  <div id="wissenfelder">
+    <label for="ghrepo">Repository</label>
+    <input id="ghrepo" type="text" autocomplete="off" spellcheck="false" placeholder="Antinightsystem/KI">
+    <label for="ghschluessel">GitHub-Schlüssel (nur lesen genügt)</label>
+    <input id="ghschluessel" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+  </div>
+  <button id="wissenneu" class="klein" type="button">Wissen neu laden</button>
   <label for="anbieter">Stimme von</label>
   <select id="anbieter">
     <option value="frei">Freie Stimme (auf dem Gerät, ohne Grenze)</option>
@@ -933,6 +949,112 @@ window.sprich = sprich;
 felderZeigen();
 try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }
 
+// ---------- Wissen: Neros System aus dem Repository (Stufe 3) ----------
+// Den Zugang teilt sich Nero mit der Antinight Tabelle (gleiche Adresse, gleicher Speicher).
+function ghZugang() {
+  try { const t = JSON.parse(localStorage.getItem('antinight-github') || 'null'); if (t && t.repo && t.token) return { repo: t.repo, branch: t.branch || 'main', token: t.token, quelle: 'tabelle' }; } catch (e) { }
+  const repo = (merk('ghrepo') || 'Antinightsystem/KI').trim(), token = (merk('ghschluessel') || '').trim();
+  return token ? { repo, branch: 'main', token, quelle: 'nero' } : null;
+}
+const WISSEN = { dateien: new Map(), stand: 0, abteilungen: [] };
+async function ghDatei(pfad) {
+  const z = ghZugang(); if (!z) throw new Error('Kein GitHub-Zugang. Im ⚙ unter „Wissen“ einen Schlüssel eintragen.');
+  const r = await fetch(`https://api.github.com/repos/${z.repo}/contents/${pfad.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(z.branch)}`, { headers: { Authorization: 'Bearer ' + z.token, Accept: 'application/vnd.github.raw' }, cache: 'no-store' });
+  if (r.status === 404) return '';
+  if (r.status === 401 || r.status === 403) throw new Error('GitHub-Schlüssel ungültig oder ohne Leserecht auf ' + z.repo + '.');
+  if (!r.ok) throw new Error('GitHub antwortet nicht (' + r.status + ').');
+  return r.text();
+}
+async function wissenLaden(neu) {
+  if (!neu && WISSEN.stand && performance.now() - WISSEN.stand < 10 * 60 * 1000) return WISSEN;
+  const z = ghZugang(); if (!z) throw new Error('Kein GitHub-Zugang. Im ⚙ unter „Wissen“ einen Schlüssel eintragen.');
+  const r = await fetch(`https://api.github.com/repos/${z.repo}/contents/Abteilungen?ref=${encodeURIComponent(z.branch)}`, { headers: { Authorization: 'Bearer ' + z.token, Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+  if (r.status === 401 || r.status === 403 || r.status === 404) throw new Error('GitHub-Schlüssel ungültig oder ohne Leserecht auf ' + z.repo + '.');
+  if (!r.ok) throw new Error('GitHub antwortet nicht (' + r.status + ').');
+  WISSEN.abteilungen = (await r.json()).filter(x => x.type === 'dir').map(x => x.name);
+  const pfade = ['AGENTS.md', 'Abteilungen/REGELN.md', 'Marke/NOTIZEN.md', ...WISSEN.abteilungen.map(a => `Abteilungen/${a}/NOTIZEN.md`)];
+  const texte = await Promise.all(pfade.map(p => ghDatei(p).catch(() => '')));
+  WISSEN.dateien = new Map(pfade.map((p, i) => [p, texte[i]]));
+  WISSEN.stand = performance.now();
+  wissenAnzeigen();
+  return WISSEN;
+}
+window.wissenLaden = wissenLaden;
+
+// Abschnitte der Regeln, die für ein Gespräch zählen
+function regelnKurz(t) {
+  const teile = t.split(/\n(?=## )/);
+  return teile.filter(x => /^## (Die Firma|Auftrag|Arbeitsweise|Grenzen|Bericht)/.test(x)).join('\n');
+}
+// Welche Abteilungen betrifft die Frage? Name, Stichwort aus der Tabelle in AGENTS.md oder typische Wörter
+const STICHWORTE = {
+  Binero: 'essen essensplan ernährung kochen rezept mahlzeit schlaf sport training fitness gewicht körper gesundheit haut zähne vitamin ring',
+  Finero: 'geld finanzen sparen aktie aktien depot trading börse dax ausgaben einnahmen konto steuer budget kosten vermögen',
+  Linero: 'wohnung wohnen wohnungssuche miete haushalt strom vertrag verträge möbel putzen einkauf geräte',
+  Tinero: 'kalender termin termine zeit planung plan routine wecker erinnerung tinero app fokus',
+  Jonero: 'job arbeit arbeitgeber karriere bewerbung bewerbungen weiterbildung kurs gehalt stelle beruf',
+  Monero: 'auto polo fahrrad bahn zug flug reise reisen tanken werkstatt reifen strecke',
+  Minero: 'stimmung stress gefühl gefühle beziehung beziehungen freunde freundin familie psyche kommunikation',
+  Arnero: 'kreativ kreativität idee ideen musik bild bilder video podcast parnero kunst schreiben design',
+};
+function abteilungenZu(text) {
+  const t = text.toLowerCase(), treffer = new Set();
+  const agents = WISSEN.dateien.get('AGENTS.md') || '';
+  for (const a of WISSEN.abteilungen) {
+    if (t.includes(a.toLowerCase())) { treffer.add(a); continue; }
+    const zeile = agents.split('\n').find(z => z.startsWith('| ' + a + ' |'));
+    const woerter = zeile ? zeile.split('|').slice(2).join(' ').toLowerCase().split(/[^a-zäöüß]+/).filter(w => w.length >= 4) : [];
+    if (woerter.some(w => t.includes(w)) || (STICHWORTE[a] || '').split(' ').some(w => w && t.includes(w))) treffer.add(a);
+  }
+  if (/\bmarke\b|bunero|instagram|content|social/.test(t)) treffer.add('Marke');
+  return [...treffer];
+}
+function anfang(text, n) { return text.length <= n ? text : text.slice(0, n) + '\n[… gekürzt]'; }
+// Passt eine Notiz nicht ganz hinein: die Abschnitte nehmen, die am besten zur Frage passen (sonst die neuesten oben)
+function auswahl(text, frage, n) {
+  if (text.length <= n) return text;
+  const woerter = [...new Set(frage.toLowerCase().split(/[^a-zäöüß0-9]+/).filter(w => w.length >= 4))];
+  const teile = text.split(/\n(?=#{2,3} |- \d{4}-\d{2}-\d{2})/);
+  const wertung = teile.map((t, i) => { const k = t.toLowerCase(); let p = 0; for (const w of woerter) if (k.includes(w.slice(0, Math.max(4, w.length - 2)))) p += 3; return { i, t, p: p + Math.max(0, 1 - i / teile.length) }; });
+  const gewaehlt = []; let laenge = 0;
+  for (const x of [...wertung].sort((a, b) => b.p - a.p)) { if (laenge + x.t.length > n) continue; gewaehlt.push(x); laenge += x.t.length + 1; }
+  return gewaehlt.sort((a, b) => a.i - b.i).map(x => x.t).join('\n') + '\n[… weitere Einträge gekürzt]';
+}
+function systemWissen(frage, gross) {
+  const d = WISSEN.dateien, budget = gross ? 60000 : 6000;
+  const teile = [];
+  teile.push('### AGENTS.md (Nero)\n' + (gross ? d.get('AGENTS.md') : anfang(d.get('AGENTS.md') || '', 4500)));
+  teile.push('### Abteilungen/REGELN.md' + (gross ? '' : ' (Auszug)') + '\n' + (gross ? d.get('Abteilungen/REGELN.md') : regelnKurz(d.get('Abteilungen/REGELN.md') || '')));
+  const zuletzt = verlauf.filter(v => v.rolle === 'du').slice(-3).map(v => v.text).join(' ');
+  const gezielt = abteilungenZu(frage + ' ' + zuletzt);
+  let rest = budget;
+  const notiz = (a, n) => { const p = a === 'Marke' ? 'Marke/NOTIZEN.md' : `Abteilungen/${a}/NOTIZEN.md`; const t = auswahl(d.get(p) || '(keine Notizen)', frage + ' ' + zuletzt, n); rest -= t.length; return `### ${p}\n` + t; };
+  if (gezielt.length) {
+    for (const a of gezielt) teile.push(notiz(a, Math.max(1500, Math.floor(budget / gezielt.length))));
+  } else {
+    for (const a of [...WISSEN.abteilungen, 'Marke']) teile.push(notiz(a, Math.floor(budget / (WISSEN.abteilungen.length + 1))));
+  }
+  return teile.join('\n\n');
+}
+const NERO_SYSTEM = 'Unten stehen Auszüge aus Niclas\' Repository, also sein System Antinight: deine Rolle (AGENTS.md), die Regeln und die Notizen der Abteilungen (neueste Einträge meist oben). ' +
+  'Nutze sie, um als Nero zu antworten: Was gilt, was ist entschieden, was ist offen, welche Abteilung ist zuständig. Delegieren kannst du hier nicht; antworte selbst und nenne, wenn es passt, die zuständige Abteilung. ' +
+  'Ändern oder eintragen kannst du noch nichts; sag in dem Fall, dass das in der nächsten Ausbaustufe kommt. ' +
+  'Bei „Wie steht die Firma?“ oder ähnlichen Statusfragen: je Abteilung ein kurzer Satz, ohne Aufzählungszeichen. Steht etwas nicht in den Auszügen, sag ehrlich, dass du es nicht weißt. Halte dich an die Grenzen aus den Regeln.';
+
+function wissenAnzeigen() {
+  const z = ghZugang(), el = $('#wissenstand');
+  $('#wissenfelder').hidden = !!(z && z.quelle === 'tabelle');
+  if (!z) { el.textContent = 'Nicht verbunden. Trag unten dein Repository und einen GitHub-Schlüssel ein (nur lesen genügt). Hast du die Antinight Tabelle auf diesem Gerät eingerichtet, nutzt Nero automatisch deren Zugang.'; return; }
+  const n = WISSEN.dateien.size ? ` · ${WISSEN.abteilungen.length} Abteilungen geladen` : '';
+  el.textContent = `Verbunden mit ${z.repo}` + (z.quelle === 'tabelle' ? ' (Zugang der Tabelle)' : '') + n + '.';
+}
+$('#ghrepo').value = merk('ghrepo') || 'Antinightsystem/KI';
+$('#ghschluessel').value = merk('ghschluessel') || '';
+$('#ghrepo').addEventListener('change', e => { merk('ghrepo', e.target.value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$|\/$/g, '')); WISSEN.stand = 0; wissenAnzeigen(); });
+$('#ghschluessel').addEventListener('change', e => { merk('ghschluessel', e.target.value.trim()); WISSEN.stand = 0; wissenAnzeigen(); });
+$('#wissenneu').addEventListener('click', async () => { try { status('Lade Wissen …'); await wissenLaden(true); status('Wissen geladen: ' + WISSEN.abteilungen.join(', ') + '.'); } catch (e) { status(e.message); } });
+wissenAnzeigen();
+
 // ---------- Gehirn: wer antwortet (austauschbar) ----------
 const NERO_ROLLE = 'Du bist Nero, der persönliche Assistent von Niclas und Chef seines Systems „Antinight“. ' +
   'Du sprichst gerade mit ihm über Stimme: Jede Antwort wird vorgelesen. Antworte auf Deutsch, per du, ruhig, freundlich und mit einem Hauch Geheimnis, wie ein weises Fabelwesen. ' +
@@ -942,6 +1064,7 @@ const GEHIRN = {
   gemini: { schluessel: 'gemini', modelle: ['gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'] },
   openai: { schluessel: 'openai', modelle: ['gpt-5-mini', 'gpt-5', 'gpt-4.1-mini'] },
   openrouter: { schluessel: 'openrouter', modelle: ['openrouter/auto'] },
+  github: { schluessel: null, modelle: ['openai/gpt-4.1-mini', 'openai/gpt-4.1', 'openai/gpt-5-mini', 'openai/gpt-4o-mini'], klein: true },
 };
 const gehirnWahl = $('#gehirn'), gSchluessel = $('#gschluessel'), gModell = $('#gmodell');
 let gehirn = merk('gehirn') || 'gemini';
@@ -949,8 +1072,10 @@ gehirnWahl.value = gehirn;
 let verlauf = [];
 function gehirnFelder() {
   document.querySelectorAll('#panel .gfeld').forEach(f => f.classList.toggle('an', f.dataset.fuer.split(' ').includes(gehirn)));
+  $('#githubhinweis').hidden = gehirn !== 'github';
   const g = GEHIRN[gehirn]; if (!g) return;
-  gSchluessel.value = merk('schluessel-' + g.schluessel) || '';
+  $('#darflesen').checked = merk('darflesen-' + gehirn) === '1';
+  gSchluessel.value = g.schluessel ? merk('schluessel-' + g.schluessel) || '' : '';
   const gemerkt = merk('gmodell-' + gehirn);
   const liste = [...new Set([gemerkt, ...g.modelle].filter(Boolean))];
   gModell.innerHTML = liste.map(m => `<option>${m}</option>`).join('');
@@ -960,7 +1085,8 @@ function gehirnFelder() {
 gehirnWahl.addEventListener('change', () => { gehirn = gehirnWahl.value; merk('gehirn', gehirn); gehirnFelder(); });
 gSchluessel.addEventListener('change', () => { const g = GEHIRN[gehirn]; if (!g) return; merk('schluessel-' + g.schluessel, gSchluessel.value.trim()); if (gehirn === 'gemini') textModelleHolen(true); felderZeigen(); });
 gModell.addEventListener('change', () => merk('gmodell-' + gehirn, gModell.value));
-$('#neuesgespraech').addEventListener('click', () => { verlauf = []; zeigeAntwort(''); status('Neues Gespräch. Tippe auf das Mikrofon.'); });
+$('#neuesgespraech').addEventListener('click', () => { verlauf = []; WISSEN.stand = 0; zeigeAntwort(''); status('Neues Gespräch. Tippe auf das Mikrofon.'); });
+$('#darflesen').addEventListener('change', e => { merk('darflesen-' + gehirn, e.target.checked ? '1' : '0'); });
 
 // Gemini: schnelle Textmodelle mit dem eigenen Schlüssel finden
 let textModelleGeholt = false;
@@ -989,10 +1115,19 @@ function sauberSprechen(t) {
 
 async function denken(frage) {
   const g = GEHIRN[gehirn];
-  const key = g && merk('schluessel-' + g.schluessel);
-  if (!key) throw new Error('Für Antworten im ⚙ unter „Gehirn“ einen Schlüssel eintragen.');
+  const key = g && (g.schluessel ? merk('schluessel-' + g.schluessel) : ghZugang()?.token);
+  if (!key) throw new Error(gehirn === 'github' ? 'Für GitHub im ⚙ unter „Wissen“ einen GitHub-Schlüssel eintragen.' : 'Für Antworten im ⚙ unter „Gehirn“ einen Schlüssel eintragen.');
+  // Stufe 3: Wissen aus dem Repository, aber nur, wenn dieses Gehirn nicht mit deinen Eingaben trainiert
+  let rolle = NERO_ROLLE, wissenHinweis = '';
+  if (merk('darflesen-' + gehirn) === '1' && ghZugang()) {
+    try { await wissenLaden(); rolle = NERO_ROLLE.replace(/Sein System mit den Abteilungen.*?Erfinde nichts\./, 'Erfinde nichts.') + '\n\n' + NERO_SYSTEM + '\n\n' + systemWissen(frage, !g.klein); }
+    catch (e) { wissenHinweis = e.message; }
+  } else if (ghZugang() && merk('darflesen-' + gehirn) !== '1') {
+    wissenHinweis = 'Dein System lese ich erst, wenn du im ⚙ bestätigst, dass dieses Gehirn nicht mit deinen Eingaben trainiert.';
+  }
+  if (wissenHinweis) rolle += '\n\nHinweis für dich: Du hast gerade keinen Zugriff auf Niclas\' System (' + wissenHinweis + '). Fragt er danach, sag ihm das kurz.';
   verlauf.push({ rolle: 'du', text: frage });
-  verlauf = verlauf.slice(-14);
+  verlauf = verlauf.slice(g.klein ? -8 : -14);
   let antwort = '';
   if (gehirn === 'gemini') {
     const kandidaten = [...new Set([gModell.value, ...[...gModell.options].map(o => o.value), ...g.modelle].filter(Boolean))];
@@ -1005,7 +1140,7 @@ async function denken(frage) {
       try {
         return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modell}:generateContent`, {
           method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, signal: abbruch.signal,
-          body: JSON.stringify({ systemInstruction: { parts: [{ text: NERO_ROLLE }] }, contents: verlauf.map(v => ({ role: v.rolle === 'du' ? 'user' : 'model', parts: [{ text: v.text }] })), generationConfig: gc }),
+          body: JSON.stringify({ systemInstruction: { parts: [{ text: rolle }] }, contents: verlauf.map(v => ({ role: v.rolle === 'du' ? 'user' : 'model', parts: [{ text: v.text }] })), generationConfig: gc }),
         });
       } catch (e) { return { ok: false, status: 0 }; } finally { clearTimeout(uhr); }
     };
@@ -1024,12 +1159,15 @@ async function denken(frage) {
     const j = await r.json();
     antwort = (j.candidates?.[0]?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join(' ');
   } else {
-    const url = gehirn === 'openai' ? 'https://api.openai.com/v1/chat/completions' : 'https://openrouter.ai/api/v1/chat/completions';
-    const r = await fetch(url, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-      body: JSON.stringify({ model: gModell.value, messages: [{ role: 'system', content: NERO_ROLLE }, ...verlauf.map(v => ({ role: v.rolle === 'du' ? 'user' : 'assistant', content: v.text }))] }),
-    });
-    if (!r.ok) { verlauf.pop(); throw new Error(await fehlertext(r)); }
+    const url = { openai: 'https://api.openai.com/v1/chat/completions', openrouter: 'https://openrouter.ai/api/v1/chat/completions', github: 'https://models.github.ai/inference/chat/completions' }[gehirn];
+    let r;
+    try {
+      r = await fetch(url, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+        body: JSON.stringify({ model: gModell.value, messages: [{ role: 'system', content: rolle }, ...verlauf.map(v => ({ role: v.rolle === 'du' ? 'user' : 'assistant', content: v.text }))], ...(g.klein ? { max_tokens: 600 } : {}) }),
+      });
+    } catch (e) { verlauf.pop(); throw new Error(gehirn === 'github' ? 'GitHub lässt die Anfrage aus dem Browser nicht zu oder ist nicht erreichbar.' : 'Keine Verbindung zum Gehirn.'); }
+    if (!r.ok) { verlauf.pop(); if (gehirn === 'github' && (r.status === 401 || r.status === 403)) throw new Error('Dein GitHub-Schlüssel braucht die Berechtigung „Models: Read-only“ (siehe ⚙).'); throw new Error(await fehlertext(r)); }
     const j = await r.json();
     antwort = j.choices?.[0]?.message?.content || '';
   }
