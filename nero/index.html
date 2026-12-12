@@ -59,8 +59,8 @@
   <select id="gestalt"><option value="stern">Neutronenstern</option><option value="kugel">Kugel</option></select>
   <label for="anbieter">Stimme von</label>
   <select id="anbieter">
+    <option value="gemini">Google (Gemini)</option>
     <option value="geraet">Gerät (kostenlos, ohne Schlüssel)</option>
-    <option value="gemini">Gemini (Google)</option>
     <option value="openai">OpenAI</option>
     <option value="elevenlabs">ElevenLabs</option>
   </select>
@@ -90,17 +90,17 @@
   <div class="feld" data-fuer="geraet gemini openai elevenlabs">
     <label for="klang">Klang</label>
     <select id="klang">
-      <option value="goettlich">Göttlich: tief, großer Raum</option>
-      <option value="geheimnisvoll">Geheimnisvoll: etwas tiefer, Hall</option>
-      <option value="natuerlich">Natürlich: ohne Effekte</option>
+      <option value="natuerlich">Natürlich: die Stimme pur</option>
+      <option value="geheimnisvoll">Mit etwas Hall</option>
+      <option value="goettlich">Mit großem Hall, tiefer</option>
       <option value="eigen">Eigene Einstellung</option>
     </select>
   </div>
   <div class="feld" data-fuer="gemini openai elevenlabs">
     <label for="tiefe">Tiefe</label>
-    <input id="tiefe" type="range" min="0.8" max="1" step="0.01" value="0.9">
+    <input id="tiefe" type="range" min="0.8" max="1" step="0.01" value="1">
     <label for="raum">Raum (Hall)</label>
-    <input id="raum" type="range" min="0" max="1" step="0.05" value="0.7">
+    <input id="raum" type="range" min="0" max="1" step="0.05" value="0">
   </div>
   <p class="feld" data-fuer="gemini">Den Schlüssel bekommst du in Google AI Studio unter „Get API key“. Kostenlos nutzt Google deine Eingaben zur Verbesserung: für Testsätze in Ordnung, für Privates später einen bezahlten Schlüssel nehmen.</p>
   <p class="feld" data-fuer="openai">Schlüssel auf platform.openai.com unter „API keys“. Kostet etwa 1,5 Cent pro Minute Sprache.</p>
@@ -478,9 +478,10 @@ const KI_STIMMEN = {
 };
 const KLAENGE = { goettlich: { tiefe: 0.9, raum: 0.7, tonhoehe: 0.7, tempo: 0.88 }, geheimnisvoll: { tiefe: 0.95, raum: 0.4, tonhoehe: 0.8, tempo: 0.93 }, natuerlich: { tiefe: 1, raum: 0, tonhoehe: 0.95, tempo: 1 } };
 const klangWahl = $('#klang'), tiefeR = $('#tiefe'), raumR = $('#raum');
-klangWahl.value = merk('klang') || 'goettlich';
-tiefeR.value = merk('tiefe') || KLAENGE[klangWahl.value]?.tiefe || 0.9;
-raumR.value = merk('raum') || KLAENGE[klangWahl.value]?.raum || 0.7;
+if (merk('stand') !== '2') { for (const k of ['klang', 'tiefe', 'raum']) localStorage.removeItem('nero-' + k); if (!merk('schluessel-gemini') && merk('anbieter') === 'geraet') localStorage.removeItem('nero-anbieter'); merk('stand', '2'); }
+klangWahl.value = merk('klang') || 'natuerlich';
+tiefeR.value = merk('tiefe') || KLAENGE[klangWahl.value]?.tiefe || 1;
+raumR.value = merk('raum') || KLAENGE[klangWahl.value]?.raum || 0;
 klangWahl.addEventListener('change', () => {
   merk('klang', klangWahl.value);
   const k = KLAENGE[klangWahl.value];
@@ -488,7 +489,7 @@ klangWahl.addEventListener('change', () => {
 });
 for (const r of [tiefeR, raumR]) r.addEventListener('input', () => { merk(r.id, r.value); klangWahl.value = 'eigen'; merk('klang', 'eigen'); });
 const anbieterWahl = $('#anbieter'), kiStimme = $('#kistimme'), schluessel = $('#schluessel'), stil = $('#stil'), modellWahl = $('#modell');
-let anbieter = merk('anbieter') || 'geraet';
+let anbieter = merk('anbieter') || 'gemini';
 anbieterWahl.value = anbieter;
 stil.value = merk('stil') || stil.value;
 
@@ -555,7 +556,7 @@ async function fehlertext(r) {
 // Ton holen: liefert { blob, huelle } (huelle = Lautstärke je 1/60 s, 0..1)
 async function tonHolen(text) {
   const key = merk('schluessel-' + anbieter);
-  if (!key) throw new Error('Kein Schlüssel eingetragen (⚙).');
+  if (!key) throw new Error('Für die Google-Stimme im ⚙ einmal den Gemini-Schlüssel eintragen.');
   const stimme = kiStimme.value;
   if (anbieter === 'gemini') {
     const modell = modellWahl.value || 'gemini-3.8-flash-tts';
@@ -655,8 +656,8 @@ async function aufbereiten(roh, tiefe, raum) {
   b.getChannelData(0).set(daten);
   quelle.buffer = b;
   quelle.playbackRate.value = tiefe;
-  const waerme = ctx.createBiquadFilter(); waerme.type = 'lowshelf'; waerme.frequency.value = 220; waerme.gain.value = 2 + 3 * (1 - tiefe) * 6;
-  const glanz = ctx.createBiquadFilter(); glanz.type = 'highshelf'; glanz.frequency.value = 6500; glanz.gain.value = -2;
+  const waerme = ctx.createBiquadFilter(); waerme.type = 'lowshelf'; waerme.frequency.value = 220; waerme.gain.value = (1 - tiefe) * 30;
+  const glanz = ctx.createBiquadFilter(); glanz.type = 'highshelf'; glanz.frequency.value = 6500; glanz.gain.value = -2 * Math.min(1, raum * 3);
   quelle.connect(waerme); waerme.connect(glanz);
   const trocken = ctx.createGain(); trocken.gain.value = 1 - 0.35 * raum;
   glanz.connect(trocken); trocken.connect(ctx.destination);
