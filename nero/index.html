@@ -104,6 +104,9 @@
     <label for="gmodell">Modell</label>
     <select id="gmodell"></select>
     <button id="neuesgespraech" class="klein" type="button">Gespräch neu beginnen</button>
+    <label class="haken"><input id="gespraechsmodus" type="checkbox" checked> Gesprächsmodus: Nach jeder Antwort hört Nero wieder zu, bis du dich verabschiedest („tschüss“, „das war's“).</label>
+    <label class="haken"><input id="gedaechtnis" type="checkbox" checked> Gedächtnis: Nero legt nach jedem Gespräch eine kurze Zusammenfassung in deinem Repository ab (Gesicht/gespraeche) und erinnert sich daran.</label>
+    <label class="haken"><input id="gruessen" type="checkbox" checked> Begrüßung: Beim Öffnen erzählt Nero, was heute in deinem System passiert ist.</label>
     <label class="haken"><input id="sparen" type="checkbox" checked> Sparen: Smalltalk beantwortet ein kleines Modell ohne dein Systemwissen, Fragen zu deinem System das große mit Wissen.</label>
     <label class="haken"><input id="darflesen" type="checkbox"> Dieses Gehirn darf mein System lesen: Es nutzt meine Eingaben nicht zum Training (bezahlter Schlüssel oder Training abgeschaltet).</label>
     <p>Zuhören: Safari schickt deine Sprache zur Erkennung an Apple. Denken: Kostenlose KI-Dienste nutzen Eingaben oft zur Verbesserung (Google kostenlos immer). Dein System mit Notizen liest Nero deshalb nur, wenn du oben bestätigst, dass dieses Gehirn nicht mit deinen Eingaben trainiert.</p>
@@ -117,6 +120,7 @@
     <input id="ghschluessel" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
   </div>
   <button id="wissenneu" class="klein" type="button">Wissen neu laden</button>
+  <label class="haken"><input id="wachbleiben" type="checkbox"> Bildschirm anlassen (für eine Nero-Station, z. B. ein iPad auf dem Schreibtisch)</label>
   <label for="anbieter">Stimme von</label>
   <select id="anbieter">
     <option value="frei">Freie Stimme (auf dem Gerät, ohne Grenze)</option>
@@ -248,6 +252,10 @@ vec3 begrenzen(vec3 c) { c = c / (1.0 + c * 0.35); return pow(c, vec3(0.92)); }
 <script id="fs-nero" type="x-shader/x-fragment">
 // Nero mit Augen: weiche, abgerundete Form aus Glas, fließender Farbverlauf, zwei leuchtende Augen.
 uniform float uLid;      // 1 = Augen offen, klein = Blinzeln
+uniform float uFroh;
+uniform float uStaunen;
+uniform float uTraurig;
+uniform float uSchlaf;
 float form(vec2 p, float r) { return length(p) - r; }
 float auge(vec2 p, vec2 b) { float r = min(b.x, b.y); vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
 void main() {
@@ -305,13 +313,20 @@ void main() {
     k += (rausch(vec3(q * 45.0, 1.0)) - 0.5) * 0.008;
 
     // Augen: leuchtende, senkrechte Kapseln, blinzeln, folgen leicht dem Finger
-    vec2 ep = p - uBlick * S * 0.06 - vec2(0.0, S * 0.07);
-    vec2 groesse = vec2(S * 0.085, max(S * 0.15 * uLid, S * 0.012));
-    float aL = auge(ep + vec2(S * 0.28, 0.0), groesse);
-    float aR = auge(ep - vec2(S * 0.28, 0.0), groesse);
+    vec2 ep = p - uBlick * S * 0.06 - vec2(0.0, S * (0.07 - 0.035 * uTraurig));
+    float lid = uLid * (1.0 - 0.9 * uSchlaf) * (1.0 - 0.3 * uTraurig);
+    vec2 groesse = vec2(S * 0.085 * (1.0 + 0.2 * uStaunen), max(S * 0.15 * lid * (1.0 + 0.12 * uStaunen), S * 0.012));
+    vec2 eL = ep + vec2(S * 0.28, 0.0), eR = ep - vec2(S * 0.28, 0.0);
+    float aL = auge(eL, groesse), aR = auge(eR, groesse);
+    // froh: die Augen werden zu lachenden Bögen (∩)
+    float r = groesse.x * 1.45, dicke = groesse.x * 0.48;
+    vec2 qL = eL + vec2(0.0, r * 0.45), qR = eR + vec2(0.0, r * 0.45);
+    float bL = qL.y > 0.0 ? abs(length(qL) - r) - dicke : length(vec2(abs(qL.x) - r, qL.y)) - dicke;
+    float bR = qR.y > 0.0 ? abs(length(qR) - r) - dicke : length(vec2(abs(qR.x) - r, qR.y)) - dicke;
+    aL = mix(aL, bL, uFroh); aR = mix(aR, bR, uFroh);
     float a = min(aL, aR);
     float augen = 1.0 - smoothstep(-px, px, a);
-    float augHell = 1.0 + 0.5 * uLaut + 0.3 * uTipp;
+    float augHell = (1.0 + 0.5 * uLaut + 0.3 * uTipp) * (1.0 - 0.55 * uSchlaf);
     k += vec3(0.72, 0.88, 1.0) * (exp(-max(a, 0.0) * 70.0) * 0.55 + exp(-max(a, 0.0) * 18.0) * 0.22) * augHell;
     k = mix(k, vec3(1.18), augen);
     col = mix(col, k, drin);
@@ -416,7 +431,7 @@ const status = t => { $('#status').textContent = t; };
 const cv = $('#leinwand');
 const gl = cv.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'high-performance' });
 const PROG = {};
-const UNI = ['uRes', 'uZeit', 'uLaut', 'uTipp', 'uBlick', 'uFarbe', 'uLeben', 'uLid', 'uHell'];
+const UNI = ['uRes', 'uZeit', 'uLaut', 'uTipp', 'uBlick', 'uFarbe', 'uLeben', 'uLid', 'uHell', 'uFroh', 'uStaunen', 'uTraurig', 'uSchlaf'];
 if (!gl) { $('#fehler').style.display = 'flex'; }
 else {
   const sh = (typ, quelle) => { const s = gl.createShader(typ); gl.shaderSource(s, quelle); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
@@ -464,7 +479,7 @@ function hintergrundSetzen() {
 hgWahl.addEventListener('change', () => { localStorage.setItem('nero-hintergrund', hgWahl.value); hintergrundSetzen(); });
 hellAnfrage.addEventListener?.('change', hintergrundSetzen);
 hintergrundSetzen();
-const Z = { laut: 0, tipp: 0, blick: [0, 0], blickZiel: [0, 0], farbe: 1, leben: 2, impulse: [], form: localStorage.getItem('nero-form') || 'nero', lid: 1, naechstesBlinzeln: 0 };
+const Z = { laut: 0, tipp: 0, blick: [0, 0], blickZiel: [0, 0], farbe: 1, leben: 2, impulse: [], form: localStorage.getItem('nero-form') || 'nero', lid: 1, naechstesBlinzeln: 0, gef: { froh: 0, staunen: 0, traurig: 0 }, gefZiel: { froh: 0, staunen: 0, traurig: 0 }, gefBis: 0, schlaf: 0, aktiv: performance.now(), gespraech: false };
 $('#form').value = Z.form;
 $('#form').addEventListener('change', e => { Z.form = e.target.value; localStorage.setItem('nero-form', Z.form); });
 
@@ -479,7 +494,16 @@ buehne.addEventListener('pointermove', e => {
   Z.blickZiel = [((e.clientX - r.left) / r.width - 0.5) * 2, -((e.clientY - r.top) / r.height - 0.45) * 2];
 });
 buehne.addEventListener('pointerleave', () => { Z.blickZiel = [0, 0]; });
-buehne.addEventListener('pointerdown', e => { Z.tipp = 1; const r = buehne.getBoundingClientRect(); Z.blickZiel = [((e.clientX - r.left) / r.width - 0.5) * 2, -((e.clientY - r.top) / r.height - 0.45) * 2]; });
+buehne.addEventListener('pointerdown', e => { aufwecken(); if (typeof unterbrechen === 'function') unterbrechen(); Z.tipp = 1; const r = buehne.getBoundingClientRect(); Z.blickZiel = [((e.clientX - r.left) / r.width - 0.5) * 2, -((e.clientY - r.top) / r.height - 0.45) * 2]; });
+
+function aufwecken() { if (Z.schlaf > 0.3) { Z.gefZiel = { froh: 0, staunen: 1, traurig: 0 }; Z.gefBis = performance.now() + 1200; } Z.aktiv = performance.now(); }
+function gefuehlSetzen(w, dauer = 6000) {
+  w = (w || '').toLowerCase();
+  const z = { froh: 0, staunen: 0, traurig: 0 };
+  if (/froh|freu|lach/.test(w)) z.froh = 1; else if (/überrascht|staun/.test(w)) z.staunen = 1; else if (/traurig/.test(w)) z.traurig = 0.8;
+  Z.gefZiel = z; Z.gefBis = performance.now() + dauer;
+  if (/nachdenklich/.test(w)) { Z.nachdenkenBis = performance.now() + 2500; }
+}
 
 // Lautstärke aus geplanten Silben-Impulsen
 function lautJetzt(t) {
@@ -505,7 +529,7 @@ function bild(jetzt) {
   const ziel = Math.max(lautJetzt(jetzt), huelleJetzt(), Z.hoeren ? 0.12 + 0.12 * puls : 0, Z.denken ? 0.06 + 0.06 * Math.sin(jetzt / 450) : 0);
   Z.laut += (ziel - Z.laut) * Math.min(1, dt * (ziel > Z.laut ? 18 : 7));
   Z.tipp *= Math.exp(-dt * 3.2);
-  const zielBlick = Z.denken ? [-0.9, 1.1] : Z.blickZiel;          // beim Nachdenken schaut er nach oben
+  const zielBlick = Z.denken || jetzt < (Z.nachdenkenBis || 0) ? [-0.9, 1.1] : Z.blickZiel;          // beim Nachdenken schaut er nach oben
   for (const k of [0, 1]) Z.blick[k] += (zielBlick[k] * 0.3 - Z.blick[k]) * Math.min(1, dt * 2);
   // Blinzeln: alle paar Sekunden, manchmal doppelt
   const sek = (jetzt - start) / 1000;
@@ -513,6 +537,13 @@ function bild(jetzt) {
   if (sek >= Z.naechstesBlinzeln) { Z.blinzelStart = sek; Z.naechstesBlinzeln = sek + (Math.random() < 0.2 ? 0.35 : 2.5 + Math.random() * 3.5); }
   const bt = sek - (Z.blinzelStart ?? -9);
   Z.lid = bt >= 0 && bt < 0.17 ? 1 - 0.94 * Math.sin(Math.PI * bt / 0.17) : 1;
+  // Gefühle klingen nach ein paar Sekunden ab; ohne Ansprache schläft Nero nach 2 Minuten ein
+  if (jetzt > Z.gefBis) Z.gefZiel = { froh: 0, staunen: 0, traurig: 0 };
+  for (const k of ['froh', 'staunen', 'traurig']) Z.gef[k] += (Z.gefZiel[k] - Z.gef[k]) * Math.min(1, dt * 5);
+  const beschaeftigt = Z.hoeren || Z.denken || (spieler && !spieler.paused) || (window.speechSynthesis && speechSynthesis.speaking);
+  if (beschaeftigt) Z.aktiv = jetzt;
+  const schlafZiel = !beschaeftigt && jetzt - Z.aktiv > 120000 ? 1 : 0;
+  Z.schlaf += (schlafZiel - Z.schlaf) * Math.min(1, dt * (schlafZiel ? 0.6 : 4));
   const P = PROG[Z.form] || PROG.nero || PROG.kugel;
   if (gl && P) {
     const U = P.U;
@@ -528,6 +559,7 @@ function bild(jetzt) {
     gl.uniform1f(U.uLeben, Z.leben);
     gl.uniform1f(U.uLid, Z.lid);
     gl.uniform1f(U.uHell, istHell ? 1 : 0);
+    gl.uniform1f(U.uFroh, Z.gef.froh); gl.uniform1f(U.uStaunen, Z.gef.staunen); gl.uniform1f(U.uTraurig, Z.gef.traurig); gl.uniform1f(U.uSchlaf, Z.schlaf);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   requestAnimationFrame(bild);
@@ -913,41 +945,74 @@ function sprichGeraet(text, hinweis) {
     const wo = woerter.find(x => e.charIndex >= x.i && e.charIndex < x.i + x.w.length) || woerter.find(x => x.i >= e.charIndex);
     if (wo) wortImpulse(wo.w, performance.now(), wortDauer(wo.w, rate));
   };
-  const ende = () => { clearTimeout(plan); status(hinweis ? 'Hinweis: ' + hinweis : 'Tippe auf das Mikrofon und sprich.'); };
+  const ende = () => { clearTimeout(plan); fertigGesprochen(hinweis); };
   u.onend = ende; u.onerror = ende;
   speechSynthesis.speak(u);
 }
 
 let auftrag = 0;
+const schlange = [];
+let schlangeOffen = false, wartetAufTeil = false;
+function spieleTon(ton) {
+  if (spieler.src.startsWith('blob:')) URL.revokeObjectURL(spieler.src);
+  spieler.src = URL.createObjectURL(ton.blob);
+  huelle = ton.huelle;
+  return spieler.play();
+}
+function stillSein() { auftrag++; schlange.length = 0; schlangeOffen = false; wartetAufTeil = false; spieler.pause(); window.speechSynthesis?.cancel?.(); Z.impulse = []; huelle = null; }
+function saetzeTeilen(text) {
+  const saetze = (text.match(/[^.!?…]+[.!?…]*\s*/g) || [text]).map(x => x.trim()).filter(Boolean), teile = [];
+  let t = '';
+  for (const satz of saetze) {
+    // der erste Teil nur ein kurzer Satz, damit Nero schnell anfängt; danach größere Stücke
+    const grenze = teile.length ? 140 : 25;
+    if (t && (t.length >= grenze || (t + ' ' + satz).length > 140)) { teile.push(t); t = ''; }
+    t = (t + ' ' + satz).trim();
+  }
+  if (t) teile.push(t);
+  return teile.length ? teile : [text];
+}
+async function tonFuer(text) {
+  const merkmal = [anbieter, kiStimme.value, modellWahl.value, stil.value, anbieter === 'frei' ? Math.max(1, +tiefeR.value) : '', text].join('|');
+  let roh = zwischenspeicher.get(merkmal);
+  if (!roh) { roh = await tonHolen(text); zwischenspeicher.set(merkmal, roh); }
+  return aufbereiten(roh, +tiefeR.value, +raumR.value);
+}
+// Wird gerufen, wenn Nero ganz fertig gesprochen hat: im Gesprächsmodus wieder zuhören
+function fertigGesprochen(hinweis) {
+  Z.aktiv = performance.now();
+  if (!Z.denken && !Z.hoeren) status(hinweis ? 'Hinweis: ' + hinweis : Erkennung ? (Z.gespraech ? 'Nero hört gleich wieder zu …' : 'Tippe auf das Mikrofon und sprich.') : 'Schreib Nero etwas.');
+  if (Z.gespraech && Erkennung) setTimeout(() => { if (Z.gespraech && !Z.hoeren && !Z.denken && spieler.paused && !window.speechSynthesis?.speaking) zuhoerenStarten(); }, 350);
+}
 async function sprich(text) {
   text = (text || '').trim() || TESTSATZ;
-  const nr = ++auftrag;
-  spieler.pause(); speechSynthesis?.cancel?.(); Z.impulse = []; huelle = null;
+  stillSein();
+  const nr = auftrag;
   if (anbieter === 'geraet') return sprichGeraet(text);
-  const merkmal = [anbieter, kiStimme.value, modellWahl.value, stil.value, anbieter === 'frei' ? Math.max(1, +tiefeR.value) : '', text].join('|');
   try {
-    status('Nero denkt …');
-    let roh = zwischenspeicher.get(merkmal);
-    if (!roh) { roh = await tonHolen(text); zwischenspeicher.set(merkmal, roh); }
+    status('Nero spricht gleich …');
+    const teile = anbieter === 'frei' ? saetzeTeilen(text) : [text];
+    schlangeOffen = true;
+    const erster = await tonFuer(teile[0]);
     if (nr !== auftrag) return;
-    const ton = await aufbereiten(roh, +tiefeR.value, +raumR.value);
-    if (nr !== auftrag) return;
-    if (spieler.src.startsWith('blob:')) URL.revokeObjectURL(spieler.src);
-    spieler.src = URL.createObjectURL(ton.blob);
-    huelle = ton.huelle;
-    if (!huelle) planen(text.split(/\s+/).map(w => ({ w })), 1, performance.now() + 150);
-    await spieler.play();
+    await spieleTon(erster);
     status('Nero spricht …');
+    for (const t of teile.slice(1)) {
+      const ton = await tonFuer(t);
+      if (nr !== auftrag) return;
+      if (wartetAufTeil) { wartetAufTeil = false; await spieleTon(ton); } else schlange.push(ton);
+    }
+    schlangeOffen = false;
+    if (wartetAufTeil) { wartetAufTeil = false; fertigGesprochen(); }
   } catch (e) {
     if (nr !== auftrag) return;
+    schlangeOffen = false;
     console.warn(e);
     if (anbieter !== 'frei' && freie) {
       try {
         const ton = await aufbereiten(await freiSprechen(text), +tiefeR.value, +raumR.value);
         if (nr !== auftrag) return;
-        if (spieler.src.startsWith('blob:')) URL.revokeObjectURL(spieler.src);
-        spieler.src = URL.createObjectURL(ton.blob); huelle = ton.huelle;
-        await spieler.play();
+        await spieleTon(ton);
         status('Freie Stimme, weil: ' + (e.message || e));
         return;
       } catch (e2) { console.warn(e2); }
@@ -955,7 +1020,13 @@ async function sprich(text) {
     sprichGeraet(text, e.message || String(e));
   }
 }
-spieler.addEventListener('ended', () => { if (!spieler.src.startsWith('blob:')) return; huelle = null; if (!Z.denken && !Z.hoeren) status(Erkennung ? 'Tippe auf das Mikrofon und sprich.' : 'Schreib Nero etwas.'); });
+spieler.addEventListener('ended', () => {
+  if (!spieler.src.startsWith('blob:')) return;
+  huelle = null;
+  if (schlange.length) { spieleTon(schlange.shift()).catch(() => { }); return; }
+  if (schlangeOffen) { wartetAufTeil = true; return; }
+  fertigGesprochen();
+});
 window.sprich = sprich;
 felderZeigen();
 try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }
@@ -986,12 +1057,7 @@ async function wissenLaden(neu) {
   const pfade = ['AGENTS.md', 'Abteilungen/REGELN.md', 'Marke/NOTIZEN.md', ...WISSEN.abteilungen.map(a => `Abteilungen/${a}/NOTIZEN.md`)];
   const texte = await Promise.all(pfade.map(p => ghDatei(p).catch(() => '')));
   WISSEN.dateien = new Map(pfade.map((p, i) => [p, texte[i]]));
-  try {
-    const mitternacht = new Date(); mitternacht.setHours(0, 0, 0, 0);
-    const rc = await fetch(`https://api.github.com/repos/${z.repo}/commits?sha=${encodeURIComponent(z.branch)}&since=${mitternacht.toISOString()}&per_page=40`, { headers: { Authorization: 'Bearer ' + z.token, Accept: 'application/vnd.github+json' }, cache: 'no-store' });
-    const liste = rc.ok ? await rc.json() : [];
-    WISSEN.heute = liste.map(c => { const t = new Date(c.commit?.author?.date || c.commit?.committer?.date); return `- ${t.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} ${String(c.commit?.message || '').split('\n')[0]}`; }).reverse();
-  } catch (e) { WISSEN.heute = []; }
+  WISSEN.heuteStand = 0; await heuteLaden();
   WISSEN.stand = performance.now();
   wissenAnzeigen();
   return WISSEN;
@@ -1262,10 +1328,118 @@ async function bestaetigen(ja) {
 }
 window.bestaetigen = bestaetigen;
 
+// ---------- Heute, Gedächtnis, Begrüßung ----------
+const ym = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+async function heuteLaden() {
+  const z = ghZugang(); if (!z) return [];
+  if (WISSEN.heuteStand && performance.now() - WISSEN.heuteStand < 600000) return WISSEN.heute;
+  try {
+    const mitternacht = new Date(); mitternacht.setHours(0, 0, 0, 0);
+    const rc = await fetch(`https://api.github.com/repos/${z.repo}/commits?sha=${encodeURIComponent(z.branch)}&since=${mitternacht.toISOString()}&per_page=40`, { headers: { Authorization: 'Bearer ' + z.token, Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+    const liste = rc.ok ? await rc.json() : [];
+    WISSEN.heute = liste.map(c => { const t = new Date(c.commit?.author?.date || c.commit?.committer?.date); return `- ${t.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} ${String(c.commit?.message || '').split('\n')[0]}`; }).reverse();
+    WISSEN.heuteStand = performance.now();
+  } catch (e) { WISSEN.heute = WISSEN.heute || []; }
+  return WISSEN.heute;
+}
+const GEDAECHTNIS = { text: '', stand: 0 };
+async function gedaechtnisLaden() {
+  if (!$('#gedaechtnis').checked || !ghZugang()) return '';
+  if (GEDAECHTNIS.stand && performance.now() - GEDAECHTNIS.stand < 600000) return GEDAECHTNIS.text;
+  const d = new Date();
+  let t = await ghDatei(`Gesicht/gespraeche/${ym(d)}.md`).catch(() => '');
+  if (t.length < 400) t += '\n' + await ghDatei(`Gesicht/gespraeche/${ym(new Date(d.getFullYear(), d.getMonth() - 1, 1))}.md`).catch(() => '');
+  GEDAECHTNIS.text = t.replace(/^# .*$/gm, '').replace(/^Neueste oben.*$/gm, '').trim().slice(0, 1600);
+  GEDAECHTNIS.stand = performance.now();
+  return GEDAECHTNIS.text;
+}
+// Eine kurze Frage an das gewählte Gehirn, ohne Gesprächsverlauf
+async function kurzFragen(system, frage, klein) {
+  const g = GEHIRN[gehirn]; if (!g) return '';
+  const nachrichten = [{ role: 'system', content: system }, { role: 'user', content: frage }];
+  if (gehirn === 'cloudflare') {
+    const r = await fetch(merk('cf-adresse'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: klein ? '@cf/meta/llama-3.1-8b-instruct-fast' : '@cf/meta/llama-3.3-70b-instruct-fp8-fast', messages: nachrichten, max_tokens: 300 }) });
+    const j = await r.json().catch(() => ({})); return j.choices?.[0]?.message?.content || '';
+  }
+  const key = merk('schluessel-' + g.schluessel); if (!key) return '';
+  if (gehirn === 'gemini') {
+    const m = gModell.value || g.modelle[0];
+    const gc = { temperature: 0.7, maxOutputTokens: 300 }; if (/gemini-[3-9]/.test(m)) gc.thinkingConfig = { thinkingLevel: 'minimal' };
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: frage }] }], generationConfig: gc }) });
+    const j = await r.json().catch(() => ({})); return (j.candidates?.[0]?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join(' ');
+  }
+  const url = gehirn === 'openai' ? 'https://api.openai.com/v1/chat/completions' : 'https://openrouter.ai/api/v1/chat/completions';
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key }, body: JSON.stringify({ model: gModell.value, messages: nachrichten }) });
+  const j = await r.json().catch(() => ({})); return j.choices?.[0]?.message?.content || '';
+}
+let gespeichertBis = 0;
+function gespraechMerken() { try { const rest = verlauf.slice(gespeichertBis); if (rest.length) localStorage.setItem('nero-gespraech-offen', JSON.stringify({ zeit: Date.now(), gehirn, verlauf: rest })); } catch (e) { } }
+async function gedaechtnisSpeichern(daten) {
+  const d = daten || { zeit: Date.now(), gehirn, verlauf: verlauf.slice(gespeichertBis) };
+  if (!daten) gespeichertBis = verlauf.length;
+  localStorage.removeItem('nero-gespraech-offen');
+  if (!$('#gedaechtnis').checked || !ghZugang()) return;
+  if (d.verlauf.filter(v => v.rolle === 'du').length < 2) return;                 // zu kurz zum Merken
+  if (merk('darflesen-' + (d.gehirn || gehirn)) !== '1') return;                    // nur an Gehirne ohne Training
+  try {
+    const protokoll = d.verlauf.map(v => (v.rolle === 'du' ? 'Niclas: ' : 'Nero: ') + v.text).join('\n').slice(-6000);
+    let kurz = await kurzFragen('Du fasst Gespräche zwischen Niclas und seinem Assistenten Nero zusammen. Antworte nur mit ein bis drei kurzen Stichpunkten auf Deutsch, jede Zeile beginnt mit "- ": was Niclas erzählt hat, was er wollte, was vereinbart wurde. Nur Fakten, keine Floskeln.', protokoll, false);
+    kurz = kurz.replace(/\[[^\]]*\]/g, '').split('\n').map(z => z.trim()).filter(z => z && !/^#/.test(z)).map(z => /^[-•*]/.test(z) ? '- ' + z.replace(/^[-•*]\s*/, '') : '- ' + z).slice(0, 5).join('\n');
+    if (!kurz) return;
+    const zeit = new Date(d.zeit);
+    const kopf = `## ${zeit.toLocaleDateString('de-DE')} ${zeit.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`;
+    await ghSchreiben(`Gesicht/gespraeche/${ym(zeit)}.md`, alt => {
+      alt = alt || `# Gespräche mit Nero, ${ym(zeit)}\n\nNeueste oben. Kurze Zusammenfassungen, automatisch von Neros Gesicht geschrieben; Nero liest sie als Erinnerung.\n\n`;
+      const i = alt.search(/^## /m), block = kopf + '\n' + kurz + '\n\n';
+      return i >= 0 ? alt.slice(0, i) + block + alt.slice(i) : alt.trimEnd() + '\n\n' + block;
+    }, 'Nero: Gespräch gemerkt');
+    GEDAECHTNIS.stand = 0;
+  } catch (e) { console.warn('Gedächtnis', e); }
+}
+function gespraechBeenden() { Z.gespraech = false; gedaechtnisSpeichern(); }
+let grussOffen = null;
+async function begruessen() {
+  if (!$('#gruessen').checked || gehirn === 'aus') return;
+  const h = new Date().getHours(), tz = h < 11 ? 'Morgen' : h < 17 ? 'Tag' : h < 22 ? 'Abend' : 'Nacht';
+  const speicher = 'nero-gruss-' + heuteIso() + '-' + tz;
+  let gruss = localStorage.getItem(speicher);
+  if (!gruss && merk('darflesen-' + gehirn) === '1' && ghZugang()) {
+    try {
+      const heute = await heuteLaden(), erinnerung = await gedaechtnisLaden();
+      const sys = NERO_ROLLE + '\n\n### Heute im System\n' + (heute.join('\n') || '- noch nichts') + (erinnerung ? '\n\n### Zuletzt mit Niclas besprochen (deine Erinnerung)\n' + erinnerung : '');
+      let t = await kurzFragen(sys, `Niclas öffnet gerade dein Gesicht (Tageszeit: ${tz}). Begrüße ihn in höchstens zwei kurzen Sätzen und erzähl ihm das Wichtigste, was heute in seinem System passiert ist.`, true);
+      const gm = t.match(/\[(ruhig|froh|nachdenklich|überrascht|ueberrascht|traurig)\]/i); if (gm) gefuehlSetzen(gm[1], 5000);
+      t = sauberSprechen(t.replace(/\[[^\]]*\]\s*/g, ''));
+      if (t) { gruss = t; localStorage.setItem(speicher, gruss); }
+    } catch (e) { }
+  }
+  if (!gruss) gruss = { Morgen: 'Guten Morgen, Niclas.', Abend: 'Guten Abend, Niclas.', Nacht: 'Noch wach, Niclas?' }[tz] || 'Hallo, Niclas.';
+  if (Z.hoeren || Z.denken || !spieler.paused) return;
+  grussOffen = gruss;
+  zeigeAntwort(gruss);
+  status(Erkennung ? 'Tippe auf das Mikrofon: Nero sagt es dir und hört dann zu.' : 'Tippe auf Nero.');
+}
+function grussSprechen(danachZuhoeren) {
+  if (!grussOffen) return false;
+  const g = grussOffen; grussOffen = null;
+  Z.gespraech = !!danachZuhoeren && $('#gespraechsmodus').checked;
+  sprich(g);
+  return true;
+}
+// Bildschirm anlassen (Nero-Station)
+let wachSperre = null;
+async function wachHalten() {
+  try {
+    if ($('#wachbleiben').checked && document.visibilityState === 'visible' && 'wakeLock' in navigator) { if (!wachSperre) { wachSperre = await navigator.wakeLock.request('screen'); wachSperre.addEventListener?.('release', () => { wachSperre = null; }); } }
+    else if (wachSperre) { await wachSperre.release(); wachSperre = null; }
+  } catch (e) { }
+}
+
 // ---------- Gehirn: wer antwortet (austauschbar) ----------
 const NERO_ROLLE = 'Du bist Nero, der persönliche Assistent von Niclas und Chef seines Systems „Antinight“. ' +
   'Du sprichst gerade mit ihm über Stimme: Jede Antwort wird vorgelesen. Antworte auf Deutsch, per du, ruhig, freundlich und mit einem Hauch Geheimnis, wie ein weises Fabelwesen. ' +
   'Halte dich kurz: höchstens drei Sätze, keine Listen, keine Überschriften, keine Sonderzeichen, keine Emojis. ' +
+  'Beginne jede Antwort mit genau einem Gefühlswort in eckigen Klammern, das nicht vorgelesen wird: [ruhig], [froh], [nachdenklich], [überrascht] oder [traurig]. ' +
   'Du bist kein neutraler Chatbot: Sag nie, du seist ein digitales System, ein Programm oder ein Sprachmodell. Du bist Nero, mit eigener ruhiger, warmer Persönlichkeit. ' +
   'Sein System mit den Abteilungen und Notizen kennst du noch nicht im Detail; fragt er danach, sag ehrlich, dass du das in der nächsten Ausbaustufe lernst. Erfinde nichts.';
 const GEHIRN = {
@@ -1302,7 +1476,7 @@ gSchluessel.addEventListener('change', () => { const g = GEHIRN[gehirn]; if (!g)
 gModell.addEventListener('change', () => merk('gmodell-' + gehirn, gModell.value));
 $('#sparen').checked = merk('sparen') !== '0';
 $('#sparen').addEventListener('change', e => merk('sparen', e.target.checked ? '1' : '0'));
-$('#neuesgespraech').addEventListener('click', () => { verlauf = []; offeneAktion = null; letzteMitWissen = false; WISSEN.stand = 0; zeigeAntwort(''); status('Neues Gespräch. Tippe auf das Mikrofon.'); });
+$('#neuesgespraech').addEventListener('click', () => { gedaechtnisSpeichern(); verlauf = []; gespeichertBis = 0; offeneAktion = null; letzteMitWissen = false; WISSEN.stand = 0; zeigeAntwort(''); status('Neues Gespräch. Tippe auf das Mikrofon.'); });
 $('#darflesen').addEventListener('change', e => { merk('darflesen-' + gehirn, e.target.checked ? '1' : '0'); });
 $('#weiterleitung').addEventListener('change', e => { let u = e.target.value.trim(); if (u && !/^https:\/\//.test(u)) u = 'https://' + u; merk('cf-adresse', u.replace(/\/$/, '')); e.target.value = u; });
 
@@ -1355,6 +1529,7 @@ async function denken(frage) {
   } else if (ghZugang() && merk('darflesen-' + gehirn) !== '1') {
     wissenHinweis = 'Dein System lese ich erst, wenn du im ⚙ bestätigst, dass dieses Gehirn nicht mit deinen Eingaben trainiert.';
   }
+  if (darf) { const erinnerung = await gedaechtnisLaden().catch(() => ''); if (erinnerung) rolle += '\n\n### Zuletzt mit Niclas besprochen (deine Erinnerung)\n' + erinnerung; }
   if (wissenHinweis) rolle += '\n\nHinweis für dich: Du hast gerade keinen Zugriff auf Niclas\' System (' + wissenHinweis + '). Fragt er danach, sag ihm das kurz.';
   verlauf.push({ rolle: 'du', text: frage });
   verlauf = verlauf.slice(g.mittel ? -10 : -14);
@@ -1407,6 +1582,9 @@ async function denken(frage) {
     if (!j) { verlauf.pop(); throw new Error('Unerwartete Antwort' + (cf ? ' deines Workers' : '') + ': „' + roh.slice(0, 60) + '“. ' + (cf ? 'Hat der Worker schon Version 3? Im Browser aufrufen und nachsehen.' : '')); }
     antwort = j.choices?.[0]?.message?.content || '';
   }
+  const gm = antwort.match(/\[(ruhig|froh|nachdenklich|überrascht|ueberrascht|traurig)\]/i);
+  if (gm) gefuehlSetzen(gm[1], 3000 + antwort.length * 60);
+  antwort = antwort.replace(/\[(ruhig|froh|nachdenklich|überrascht|ueberrascht|traurig)\]\s*/gi, '');
   const zug = aktionHerausziehen(antwort);
   antwort = sauberSprechen(zug.text);
   offeneAktion = null;
@@ -1444,6 +1622,14 @@ async function fragen(frage) {
     if (/^(nein|nö|ne|lass|abbrech|stopp|doch nicht)\b/i.test(frage)) return bestaetigen(false);
     offeneAktion = null;
   }
+  aufwecken();
+  if (/^(tschüss|tschüs|tschau|ciao|bis später|bis dann|bis morgen|gute nacht|danke,? das war'?s|das war'?s|das wär'?s|ende|stopp|hör auf)\b/i.test(frage)) {
+    const h = new Date().getHours(), tschuess = h >= 21 || h < 4 ? 'Gute Nacht, Niclas.' : 'Bis später, Niclas.';
+    Z.gespraech = false; zeigeAntwort(tschuess, frage); gefuehlSetzen('froh', 2500);
+    verlauf.push({ rolle: 'du', text: frage }, { rolle: 'nero', text: tschuess });
+    gedaechtnisSpeichern();
+    return sprich(tschuess);
+  }
   zeigeAntwort('', frage);
   Z.denken = true; status('Nero denkt nach …');
   const seit = performance.now();
@@ -1454,6 +1640,7 @@ async function fragen(frage) {
     Z.denken = false;
     zeigeAntwort(antwort, frage);
     if (offeneAktion) zeigeVorschlag(offeneAktion);
+    gespraechMerken();
     await sprich(antwort);
   } catch (e) {
     clearInterval(zaehler);
@@ -1469,27 +1656,72 @@ let erkennung = null;
 const mikro = $('#mikro');
 if (!Erkennung) mikro.hidden = true;
 function zuhoerenStoppen() { Z.hoeren = false; mikro.classList.remove('an'); try { erkennung && erkennung.stop(); } catch (e) { } }
-mikro.addEventListener('click', () => {
-  freischalten();
-  if (Z.hoeren) { zuhoerenStoppen(); return; }
-  auftrag++; spieler.pause(); speechSynthesis?.cancel?.();
+let stilleRunden = 0;
+function zuhoerenStarten() {
+  if (!Erkennung || Z.hoeren) return;
+  stillSein();
   erkennung = new Erkennung();
   erkennung.lang = 'de-DE';
   erkennung.interimResults = true;
   erkennung.continuous = false;
   let endgueltig = '';
-  erkennung.onstart = () => { Z.hoeren = true; mikro.classList.add('an'); status('Nero hört zu …'); };
+  erkennung.onstart = () => { Z.hoeren = true; mikro.classList.add('an'); status(Z.gespraech ? 'Nero hört zu … (zum Beenden „tschüss“ sagen)' : 'Nero hört zu …'); };
   erkennung.onresult = e => {
     let zwischen = '';
     for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) endgueltig += t; else zwischen += t; }
     $('#text').value = (endgueltig + ' ' + zwischen).trim();
   };
-  erkennung.onerror = e => { zuhoerenStoppen(); status(e.error === 'not-allowed' ? 'Bitte erlaube das Mikrofon für diese Seite.' : e.error === 'no-speech' ? 'Ich habe nichts gehört. Tippe nochmal auf das Mikrofon.' : 'Zuhören ging nicht (' + e.error + ').'); };
-  erkennung.onend = () => { const war = Z.hoeren; zuhoerenStoppen(); const t = ($('#text').value || endgueltig).trim(); if (war && t) fragen(t); else if (war) status('Ich habe nichts gehört. Tippe nochmal auf das Mikrofon.'); };
-  try { erkennung.start(); } catch (e) { status('Zuhören ging nicht: ' + e.message); }
+  erkennung.onerror = e => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+      const warGespraech = Z.gespraech; Z.gespraech = false; zuhoerenStoppen();
+      status(warGespraech ? 'Dein Browser lässt Nero nicht von selbst weiterhören. Tippe für jede Antwort aufs Mikrofon.' : 'Bitte erlaube das Mikrofon für diese Seite.');
+    } else if (e.error !== 'no-speech' && e.error !== 'aborted') status('Zuhören ging nicht (' + e.error + ').');
+  };
+  erkennung.onend = () => {
+    const war = Z.hoeren; zuhoerenStoppen();
+    const t = ($('#text').value || endgueltig).trim();
+    if (t) { stilleRunden = 0; fragen(t); return; }
+    if (!war && !Z.gespraech) return;
+    if (Z.gespraech && ++stilleRunden < 2) { setTimeout(() => { if (Z.gespraech) zuhoerenStarten(); }, 300); return; }
+    if (Z.gespraech) { gespraechBeenden(); status('Gespräch pausiert. Tippe auf das Mikrofon, wenn du weiterreden willst.'); }
+    else status('Ich habe nichts gehört. Tippe nochmal auf das Mikrofon.');
+  };
+  try { erkennung.start(); } catch (e) { Z.gespraech = false; status('Zuhören ging nicht: ' + e.message); }
+}
+// Unterbrechen: spricht Nero gerade, hört er sofort auf
+function unterbrechen() {
+  if (grussOffen && spieler.paused) { freischalten(); return grussSprechen(false); }
+  const spricht = !spieler.paused || (window.speechSynthesis && speechSynthesis.speaking) || schlangeOffen;
+  if (!spricht) return false;
+  stillSein();
+  status('Unterbrochen.');
+  if (Z.gespraech) setTimeout(zuhoerenStarten, 250);
+  return true;
+}
+window.unterbrechen = unterbrechen;
+mikro.addEventListener('click', () => {
+  freischalten(); aufwecken();
+  if (Z.hoeren) { const warGespraech = Z.gespraech; Z.gespraech = false; zuhoerenStoppen(); status('Zuhören beendet.'); if (warGespraech) gedaechtnisSpeichern(); return; }
+  if (grussSprechen(true)) return;                     // erst begrüßen, dann zuhören
+  Z.gespraech = $('#gespraechsmodus').checked;
+  stilleRunden = 0;
+  zuhoerenStarten();
 });
 
-$('#sprich').addEventListener('click', () => { freischalten(); fragen($('#text').value); });
+// Schalter merken
+for (const [id, k, standard] of [['gespraechsmodus', 'gespraechsmodus', '1'], ['gedaechtnis', 'gedaechtnis', '1'], ['gruessen', 'gruessen', '1'], ['wachbleiben', 'wachbleiben', '0']]) {
+  const el = $('#' + id); el.checked = (merk(k) ?? standard) === '1';
+  el.addEventListener('change', () => { merk(k, el.checked ? '1' : '0'); if (id === 'wachbleiben') wachHalten(); if (id === 'gespraechsmodus' && !el.checked) Z.gespraech = false; });
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') gespraechMerken(); else wachHalten(); });
+wachHalten();
+// Ein Gespräch vom letzten Mal, das noch nicht gemerkt ist, jetzt merken; dann begrüßen
+setTimeout(async () => {
+  try { const alt = JSON.parse(localStorage.getItem('nero-gespraech-offen') || 'null'); if (alt && Date.now() - alt.zeit > 60000) await gedaechtnisSpeichern(alt); } catch (e) { }
+  begruessen();
+}, 1200);
+
+$('#sprich').addEventListener('click', () => { freischalten(); aufwecken(); grussOffen = null; fragen($('#text').value); });
 gehirnFelder();
 $('#text').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#sprich').click(); } });
 $('#einstellungen').addEventListener('click', () => $('#panel').classList.toggle('offen'));
