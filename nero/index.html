@@ -649,7 +649,7 @@ function laute(text, f) {
 }
 async function freiSprechen(text) {
   const f = await freieLaden();
-  status('Nero denkt …');
+  status('Nero spricht gleich …');
   const saetze = (text.match(/[^.!?…\n]+[.!?…]*\s*/g) || [text]).map(x => x.trim()).filter(Boolean);
   const stuecke = [];
   let jetzt = '';
@@ -939,7 +939,7 @@ const NERO_ROLLE = 'Du bist Nero, der persönliche Assistent von Niclas und Chef
   'Halte dich kurz: höchstens drei Sätze, keine Listen, keine Überschriften, keine Sonderzeichen, keine Emojis. ' +
   'Sein System mit den Abteilungen und Notizen kennst du noch nicht im Detail; fragt er danach, sag ehrlich, dass du das in der nächsten Ausbaustufe lernst. Erfinde nichts.';
 const GEHIRN = {
-  gemini: { schluessel: 'gemini', modelle: ['gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'] },
+  gemini: { schluessel: 'gemini', modelle: ['gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'] },
   openai: { schluessel: 'openai', modelle: ['gpt-5-mini', 'gpt-5', 'gpt-4.1-mini'] },
   openrouter: { schluessel: 'openrouter', modelle: ['openrouter/auto'] },
 };
@@ -996,24 +996,31 @@ async function denken(frage) {
   let antwort = '';
   if (gehirn === 'gemini') {
     const kandidaten = [...new Set([gModell.value, ...[...gModell.options].map(o => o.value), ...g.modelle].filter(Boolean))];
+    // Nur kurz nachdenken: Gemini 3 kennt „thinkingLevel“, Gemini 2.5 „thinkingBudget“
+    const denkArt = m => /gemini-[3-9]/.test(m) ? { thinkingLevel: 'minimal' } : /gemini-2\.5/.test(m) ? { thinkingBudget: 0 } : null;
+    const anfrage = async (modell, mitDenkArt) => {
+      const abbruch = new AbortController(), uhr = setTimeout(() => abbruch.abort(), 12000);
+      const gc = { temperature: 0.8, maxOutputTokens: 400 };
+      if (mitDenkArt && denkArt(modell)) gc.thinkingConfig = denkArt(modell);
+      try {
+        return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modell}:generateContent`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, signal: abbruch.signal,
+          body: JSON.stringify({ systemInstruction: { parts: [{ text: NERO_ROLLE }] }, contents: verlauf.map(v => ({ role: v.rolle === 'du' ? 'user' : 'model', parts: [{ text: v.text }] })), generationConfig: gc }),
+        });
+      } catch (e) { return { ok: false, status: 0 }; } finally { clearTimeout(uhr); }
+    };
     let r = null;
     suche: for (const modell of kandidaten) {
       for (let versuch = 0; versuch < 2; versuch++) {
-        r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modell}:generateContent`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: NERO_ROLLE }] },
-            contents: verlauf.map(v => ({ role: v.rolle === 'du' ? 'user' : 'model', parts: [{ text: v.text }] })),
-            generationConfig: { temperature: 0.8, maxOutputTokens: 1024 },
-          }),
-        });
+        r = await anfrage(modell, true);
+        if (r.status === 400) r = await anfrage(modell, false);      // Modell kennt die Denk-Einstellung nicht
         if (r.ok) break suche;
-        if (r.status === 404 || r.status === 429) continue suche;
-        if (r.status >= 500) { if (versuch === 0) { await new Promise(x => setTimeout(x, 1200)); continue; } continue suche; }
+        if (r.status === 0 || r.status === 404 || r.status === 429) continue suche;   // zu langsam, fehlt oder Limit: nächstes Modell
+        if (r.status >= 500) { if (versuch === 0) { await new Promise(x => setTimeout(x, 1000)); continue; } continue suche; }
         verlauf.pop(); throw new Error(await fehlertext(r));
       }
     }
-    if (!r || !r.ok) { verlauf.pop(); throw new Error(r && r.status === 429 ? 'Tageslimit von Google erreicht.' : 'Google ist gerade überlastet. Bitte gleich nochmal.'); }
+    if (!r || !r.ok) { verlauf.pop(); throw new Error(r && r.status === 429 ? 'Tageslimit von Google erreicht.' : 'Google antwortet gerade nicht. Bitte gleich nochmal.'); }
     const j = await r.json();
     antwort = (j.candidates?.[0]?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join(' ');
   } else {
@@ -1053,12 +1060,16 @@ async function fragen(frage) {
   if (gehirn === 'aus') { zeigeAntwort(frage); return sprich(frage); }
   zeigeAntwort('', frage);
   Z.denken = true; status('Nero denkt nach …');
+  const seit = performance.now();
+  const zaehler = setInterval(() => { if (Z.denken) status('Nero denkt nach … ' + Math.round((performance.now() - seit) / 1000) + ' s'); }, 1000);
   try {
     const antwort = await denken(frage);
+    clearInterval(zaehler);
     Z.denken = false;
     zeigeAntwort(antwort, frage);
     await sprich(antwort);
   } catch (e) {
+    clearInterval(zaehler);
     Z.denken = false;
     status(e.message || String(e));
   }
