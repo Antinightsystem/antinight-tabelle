@@ -17,25 +17,21 @@
     --verlauf: linear-gradient(90deg, var(--violett), var(--blau), var(--tuerkis), var(--gruen));
     --text: #E9E6F8; --leise: #9C97BD;
   }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: var(--nacht); color: var(--text); font-family: 'Exo 2', 'Segoe UI', system-ui, sans-serif; overflow: hidden; }
-  body {
-    background: radial-gradient(ellipse 70% 55% at 50% 38%, #2A2363 0%, var(--nachtviolett) 38%, var(--nacht) 100%);
-    display: flex; flex-direction: column; height: 100dvh;
-  }
+  body { display: flex; flex-direction: column; height: 100dvh; }
   header { padding: calc(env(safe-area-inset-top) + 14px) 18px 10px; display: flex; align-items: center; justify-content: space-between; position: relative; z-index: 2; }
   .logo { font-family: 'Orbitron', sans-serif; font-weight: 800; letter-spacing: .18em; font-size: 15px; }
   .logo span { background: var(--verlauf); -webkit-background-clip: text; background-clip: text; color: transparent; }
   header::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--verlauf); opacity: .6; }
   #einstellungen { background: none; border: 0; color: var(--leise); font-size: 22px; cursor: pointer; padding: 4px 8px; }
-  #kopf { flex: 1; min-height: 0; position: relative; touch-action: none; }
-  #kopf canvas { display: block; }
+  #buehne { flex: 1; min-height: 0; position: relative; touch-action: none; }
+  #buehne canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   #status { text-align: center; font-family: 'Share Tech Mono', monospace; font-size: 13px; color: var(--leise); min-height: 18px; padding: 0 16px 8px; }
   .leiste { display: flex; gap: 10px; padding: 0 14px calc(env(safe-area-inset-bottom) + 14px); }
   #text { flex: 1; min-width: 0; background: rgba(255,255,255,.06); border: 1px solid rgba(160,139,255,.35); color: var(--text); border-radius: 14px; padding: 13px 14px; font: inherit; font-size: 16px; outline: none; }
   #text:focus { border-color: #A08BFF; }
-  #sprich { border: 0; border-radius: 14px; padding: 0 20px; font: 600 16px 'Exo 2', sans-serif; color: #0A0A1A; background: var(--verlauf); cursor: pointer; opacity: .45; pointer-events: none; }
-  body.bereit #sprich { opacity: 1; pointer-events: auto; }
+  #sprich { border: 0; border-radius: 14px; padding: 0 20px; font: 600 16px 'Exo 2', sans-serif; color: #0A0A1A; background: var(--verlauf); cursor: pointer; }
   #panel { position: absolute; top: calc(env(safe-area-inset-top) + 52px); right: 12px; z-index: 3; width: min(320px, calc(100vw - 24px)); background: rgba(16,14,40,.92); border: 1px solid rgba(160,139,255,.35); border-radius: 14px; padding: 14px; display: none; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
   #panel.offen { display: block; }
   #panel label { display: block; font-size: 13px; color: var(--leise); margin: 10px 0 4px; }
@@ -44,6 +40,7 @@
   #panel select { background: #15122F; color: var(--text); border: 1px solid rgba(160,139,255,.35); border-radius: 8px; padding: 8px; font: inherit; font-size: 15px; }
   #panel input[type=range] { accent-color: #A08BFF; }
   #panel p { font-size: 12px; color: var(--leise); margin: 12px 0 0; line-height: 1.4; }
+  #fehler { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 24px; color: var(--leise); }
 </style>
 </head>
 <body>
@@ -54,18 +51,303 @@
 <div id="panel">
   <label for="stimme">Stimme</label>
   <select id="stimme"></select>
-  <label for="schimmer">Schimmer</label>
-  <input id="schimmer" type="range" min="0" max="2" step="0.05" value="1">
-  <label for="funkeln">Funkeln</label>
-  <input id="funkeln" type="range" min="0" max="2" step="0.05" value="1">
-  <p>Stufe 1: Nero zeigt sich, blinzelt, schaut dich an und spricht. Die Stimme kommt vorerst vom Gerät. Auf dem iPhone klingen die Stimmen mit „Erweitert“ oder „Premium“ am besten (Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen → Deutsch).</p>
+  <label for="farbe">Farbe: Blau ↔ ganzer Antinight Verlauf</label>
+  <input id="farbe" type="range" min="0" max="1" step="0.05" value="0.35">
+  <label for="leben">Lebendigkeit</label>
+  <input id="leben" type="range" min="0.3" max="2" step="0.05" value="1">
+  <p>Nero als Kugel. Sie atmet, folgt deinem Finger und pulsiert, wenn Nero spricht. Die Stimme kommt vorerst vom Gerät. Auf dem iPhone klingen die Stimmen mit „Erweitert“ oder „Premium“ am besten (Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen → Deutsch).</p>
 </div>
-<div id="kopf"></div>
-<div id="status"></div>
+<div id="buehne"><canvas id="leinwand"></canvas><div id="fehler">Dieses Gerät kann die Kugel nicht zeichnen (WebGL fehlt).</div></div>
+<div id="status">Tippe auf „Sprich“.</div>
 <div class="leiste">
   <input id="text" type="text" placeholder="Was soll Nero sagen?" autocomplete="off" enterkeyhint="send">
   <button id="sprich">Sprich</button>
 </div>
-<script type="module" src="./nero.js"></script>
+
+<script id="vs" type="x-shader/x-vertex">
+attribute vec2 a;
+void main() { gl_Position = vec4(a, 0.0, 1.0); }
+</script>
+<script id="fs" type="x-shader/x-fragment">
+precision highp float;
+uniform vec2 uRes;
+uniform float uZeit;
+uniform float uLaut;     // 0..1, wie stark Nero gerade spricht
+uniform float uTipp;     // kurzer Impuls bei Berührung
+uniform vec2 uBlick;     // wohin die Kugel schaut (-1..1)
+uniform float uFarbe;    // 0 = Blau, 1 = ganzer Verlauf
+uniform float uLeben;    // Bewegung
+
+const vec3 NACHT = vec3(0.039, 0.039, 0.102);
+const vec3 NACHTVIOLETT = vec3(0.118, 0.106, 0.294);
+const vec3 VIOLETT = vec3(0.545, 0.361, 0.965);
+const vec3 BLAU = vec3(0.231, 0.510, 0.965);
+const vec3 TUERKIS = vec3(0.024, 0.714, 0.831);
+const vec3 GRUEN = vec3(0.063, 0.725, 0.506);
+const vec3 TIEFBLAU = vec3(0.020, 0.050, 0.260);
+
+float h31(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float rausch(vec3 x) {
+  vec3 i = floor(x), f = fract(x);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h31(i), h31(i + vec3(1,0,0)), f.x), mix(h31(i + vec3(0,1,0)), h31(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(h31(i + vec3(0,0,1)), h31(i + vec3(1,0,1)), f.x), mix(h31(i + vec3(0,1,1)), h31(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+float fbm(vec3 p) { return 0.55 * rausch(p) + 0.3 * rausch(p * 2.03 + 7.1) + 0.15 * rausch(p * 4.1 + 3.3); }
+mat3 dreh(vec2 w) {
+  float cx = cos(w.x), sx = sin(w.x), cy = cos(w.y), sy = sin(w.y);
+  return mat3(cy, 0.0, -sy, 0.0, 1.0, 0.0, sy, 0.0, cy) * mat3(1.0, 0.0, 0.0, 0.0, cx, sx, 0.0, -sx, cx);
+}
+vec3 verlauf(float t) {
+  t = fract(t);
+  if (t < 0.25) return mix(VIOLETT, BLAU, t * 4.0);
+  if (t < 0.5) return mix(BLAU, TUERKIS, (t - 0.25) * 4.0);
+  if (t < 0.75) return mix(TUERKIS, GRUEN, (t - 0.5) * 4.0);
+  return mix(GRUEN, VIOLETT, (t - 0.75) * 4.0);
+}
+vec3 farbe(float t, float blauAnteil) { return mix(verlauf(t), mix(BLAU, TUERKIS, 0.5 + 0.5 * sin(t * 6.283)), blauAnteil); }
+
+float R;
+float form(vec3 p, float z) {
+  float amp = (0.018 + 0.05 * uLaut + 0.04 * uTipp) * uLeben;
+  float d = fbm(p * 2.1 + vec3(0.0, z * 0.22, z * 0.17)) - 0.5;
+  d += 0.3 * (rausch(p * 4.0 - z * 0.9) - 0.5) * uLaut;
+  return length(p) - R - d * amp * 2.0;
+}
+
+void main() {
+  vec2 uv = (gl_FragCoord.xy - 0.5 * uRes) / min(uRes.x, uRes.y * 0.82);
+  uv.y -= 0.06;
+  float z = uZeit * uLeben;
+  R = 0.56 * (1.0 + 0.018 * sin(uZeit * 1.25) + 0.06 * uLaut + 0.04 * uTipp);
+
+  vec3 ro = vec3(0.0, 0.0, 3.0);
+  vec3 rd = normalize(vec3(uv, -2.0));
+  mat3 M = dreh(vec2(-uBlick.y * 0.35, uBlick.x * 0.45));
+
+  // Hintergrund und Schein
+  float bg = length(uv - vec2(0.0, 0.02));
+  vec3 col = mix(NACHTVIOLETT * 1.15, NACHT, smoothstep(0.0, 1.1, bg));
+  float b = dot(ro, rd), c = dot(ro, ro) - R * R * 1.35;
+  float abstand = length(ro - b * rd);           // kürzester Abstand des Strahls zur Mitte
+  vec3 scheinFarbe = farbe(0.3 + 0.05 * sin(uZeit * 0.3), 1.0 - uFarbe);
+  float schein = exp(-max(abstand - R, 0.0) * 5.5) * (0.30 + 0.45 * uLaut + 0.3 * uTipp);
+  col += scheinFarbe * schein;
+
+  float disc = b * b - c;
+  if (disc > 0.0) {
+    float t = -b - sqrt(disc), tEnde = -b + sqrt(disc);
+    bool treffer = false;
+    vec3 p;
+    for (int i = 0; i < 40; i++) {
+      p = ro + rd * t;
+      float d = form(M * p, z);
+      if (d < 0.0015) { treffer = true; break; }
+      t += d * 0.85;
+      if (t > tEnde) break;
+    }
+    if (treffer) {
+      vec3 q = M * p;
+      vec2 e = vec2(0.002, 0.0);
+      vec3 n = normalize(transpose(M) * vec3(
+        form(q + e.xyy, z) - form(q - e.xyy, z),
+        form(q + e.yxy, z) - form(q - e.yxy, z),
+        form(q + e.yyx, z) - form(q - e.yyx, z)));
+      vec3 V = -rd;
+      float ndv = max(dot(n, V), 0.0);
+      float fres = pow(1.0 - ndv, 2.6);
+
+      // Inneres: Nebel, der langsam kreist
+      float dichte = 0.0;
+      float funkeln = 0.0;
+      for (int i = 0; i < 6; i++) {
+        vec3 s = M * (p + rd * (0.07 + 0.13 * float(i)));
+        float wirbel = fbm(s * 1.7 + vec3(z * 0.10, -z * 0.07, z * 0.05) + fbm(s * 0.9 - z * 0.05) * 1.4);
+        dichte += smoothstep(0.38, 0.85, wirbel) * (1.0 - float(i) / 7.0);
+        vec3 zelle = floor(s * 14.0);
+        float h = h31(zelle);
+        float stern = step(0.965, h) * (1.0 - smoothstep(0.05, 0.22, length(fract(s * 14.0) - 0.5)));
+        funkeln += stern * (0.5 + 0.5 * sin(uZeit * (1.5 + 3.0 * h) + h * 40.0)) * (1.0 - float(i) / 6.0);
+      }
+      dichte /= 3.2;
+
+      float fl = atan(n.y, n.x) / 6.283 + 0.04 * uZeit + 0.25 * n.z;
+      vec3 rand = farbe(fl, 1.0 - uFarbe);
+      vec3 innen = mix(TIEFBLAU, BLAU * 0.9, clamp(dichte, 0.0, 1.0));
+      innen = mix(innen, farbe(dichte * 0.6 + 0.1 * z * 0.2, 1.0 - uFarbe) * 1.25, smoothstep(0.55, 1.0, dichte));
+      innen *= 0.55 + 0.45 * ndv;
+      vec3 L = normalize(vec3(-0.45 + uBlick.x * 0.3, 0.65 + uBlick.y * 0.2, 0.6));
+      float glanz = pow(max(dot(reflect(-L, n), V), 0.0), 70.0);
+      float glanz2 = pow(max(dot(reflect(-normalize(vec3(0.6, -0.4, 0.5)), n), V), 0.0), 18.0);
+
+      vec3 k = innen;
+      k += rand * fres * (1.1 + 0.9 * uLaut + 0.6 * uTipp);
+      k += funkeln * mix(TUERKIS, vec3(1.0), 0.4) * 0.9;
+      k += vec3(0.85, 0.92, 1.0) * glanz * 0.9 + rand * glanz2 * 0.25;
+      k *= 1.0 + 0.35 * uLaut;
+      // weicher Rand gegen Treppen
+      float kante = smoothstep(0.0, 0.08, ndv);
+      col = mix(col + rand * 0.25, k, kante);
+    }
+  }
+  col = col / (1.0 + col * 0.35);                 // sanft begrenzen
+  col = pow(col, vec3(0.92));
+  gl_FragColor = vec4(col, 1.0);
+}
+</script>
+
+<script>
+'use strict';
+const TESTSATZ = 'Hallo Niclas. Ich bin Nero. Ab heute kannst du mich sehen. Bald höre ich dich auch und kenne dein ganzes System.';
+const $ = s => document.querySelector(s);
+const status = t => { $('#status').textContent = t; };
+
+// ---------- Zeichnen ----------
+const cv = $('#leinwand');
+const gl = cv.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'high-performance' });
+const U = {};
+if (!gl) { $('#fehler').style.display = 'flex'; }
+else {
+  const sh = (typ, quelle) => { const s = gl.createShader(typ); gl.shaderSource(s, quelle); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+  let fsQuelle = $('#fs').textContent;
+  // WebGL 1 kennt transpose() nicht
+  fsQuelle = fsQuelle.replace('precision highp float;', 'precision highp float;\nmat3 transpose(mat3 m) { return mat3(m[0][0], m[1][0], m[2][0], m[0][1], m[1][1], m[2][1], m[0][2], m[1][2], m[2][2]); }');
+  const pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, $('#vs').textContent));
+  gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fsQuelle));
+  gl.linkProgram(pr);
+  gl.useProgram(pr);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(pr, 'a');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  for (const n of ['uRes', 'uZeit', 'uLaut', 'uTipp', 'uBlick', 'uFarbe', 'uLeben']) U[n] = gl.getUniformLocation(pr, n);
+}
+
+let aufloesung = Math.min(window.devicePixelRatio || 1, 2);
+function groesse() {
+  const r = cv.getBoundingClientRect();
+  cv.width = Math.round(r.width * aufloesung);
+  cv.height = Math.round(r.height * aufloesung);
+  gl && gl.viewport(0, 0, cv.width, cv.height);
+}
+new ResizeObserver(groesse).observe(cv);
+groesse();
+
+// Zustand
+const Z = { laut: 0, tipp: 0, blick: [0, 0], blickZiel: [0, 0], farbe: 0.35, leben: 1, impulse: [] };
+$('#farbe').addEventListener('input', e => { Z.farbe = +e.target.value; localStorage.setItem('nero-farbe', Z.farbe); });
+$('#leben').addEventListener('input', e => { Z.leben = +e.target.value; localStorage.setItem('nero-leben', Z.leben); });
+for (const [id, k] of [['farbe', 'nero-farbe'], ['leben', 'nero-leben']]) { const v = localStorage.getItem(k); if (v !== null) { $('#' + id).value = v; Z[id] = +v; } }
+
+const buehne = $('#buehne');
+buehne.addEventListener('pointermove', e => {
+  const r = buehne.getBoundingClientRect();
+  Z.blickZiel = [((e.clientX - r.left) / r.width - 0.5) * 2, -((e.clientY - r.top) / r.height - 0.45) * 2];
+});
+buehne.addEventListener('pointerleave', () => { Z.blickZiel = [0, 0]; });
+buehne.addEventListener('pointerdown', e => { Z.tipp = 1; const r = buehne.getBoundingClientRect(); Z.blickZiel = [((e.clientX - r.left) / r.width - 0.5) * 2, -((e.clientY - r.top) / r.height - 0.45) * 2]; });
+
+// Lautstärke aus geplanten Silben-Impulsen
+function lautJetzt(t) {
+  let v = 0;
+  Z.impulse = Z.impulse.filter(i => t < i.ende + 400);
+  for (const i of Z.impulse) {
+    if (t < i.start) continue;
+    const a = Math.min(1, (t - i.start) / 70);               // schneller Anstieg
+    const ab = t > i.ende ? Math.exp(-(t - i.ende) / 110) : 1; // weiches Abklingen
+    v = Math.max(v, i.hoehe * a * ab);
+  }
+  return v;
+}
+
+let letzte = performance.now();
+const start = letzte;
+let langsam = 0;
+function bild(jetzt) {
+  const dt = Math.min(0.1, (jetzt - letzte) / 1000); letzte = jetzt;
+  // bei zu langsamen Bildern die Auflösung senken
+  if (dt > 0.045) { if (++langsam > 40 && aufloesung > 0.75) { aufloesung *= 0.8; groesse(); langsam = 0; } } else langsam = Math.max(0, langsam - 1);
+  const ziel = lautJetzt(jetzt);
+  Z.laut += (ziel - Z.laut) * Math.min(1, dt * (ziel > Z.laut ? 18 : 7));
+  Z.tipp *= Math.exp(-dt * 3.2);
+  const ruhe = 0.25 * Math.sin(jetzt / 2900) * (1 - Math.min(1, Math.hypot(...Z.blickZiel)));
+  for (const k of [0, 1]) Z.blick[k] += ((Z.blickZiel[k] + (k ? ruhe * 0.4 : ruhe)) - Z.blick[k]) * Math.min(1, dt * 3);
+  if (gl) {
+    gl.uniform2f(U.uRes, cv.width, cv.height);
+    gl.uniform1f(U.uZeit, (jetzt - start) / 1000);
+    gl.uniform1f(U.uLaut, Z.laut);
+    gl.uniform1f(U.uTipp, Z.tipp);
+    gl.uniform2f(U.uBlick, Z.blick[0], Z.blick[1]);
+    gl.uniform1f(U.uFarbe, Z.farbe);
+    gl.uniform1f(U.uLeben, Z.leben);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  requestAnimationFrame(bild);
+}
+requestAnimationFrame(bild);
+
+// ---------- Stimme ----------
+let stimmen = [];
+const stimmeWahl = $('#stimme');
+function stimmenLaden() {
+  stimmen = speechSynthesis.getVoices().filter(v => /^de/i.test(v.lang));
+  const gemerkt = localStorage.getItem('nero-stimme');
+  const rang = v => (/premium|erweitert|enhanced|natural|neural/i.test(v.name) ? 0 : 2) + (/anna|petra|helena|marlene|vicki|katja|google/i.test(v.name) ? 0 : 1);
+  stimmen.sort((a, b) => rang(a) - rang(b));
+  stimmeWahl.innerHTML = stimmen.map((v, i) => `<option value="${i}">${v.name} (${v.lang})</option>`).join('') || '<option>keine deutsche Stimme gefunden</option>';
+  const i = stimmen.findIndex(v => v.name === gemerkt);
+  if (i >= 0) stimmeWahl.value = String(i);
+}
+if ('speechSynthesis' in window) { stimmenLaden(); speechSynthesis.addEventListener?.('voiceschanged', stimmenLaden); }
+stimmeWahl.addEventListener('change', () => localStorage.setItem('nero-stimme', stimmen[+stimmeWahl.value]?.name || ''));
+
+// Ein Wort wird zu Silben-Impulsen (je Vokalgruppe einer)
+function wortImpulse(wort, beginn, dauer) {
+  const silben = (wort.toLowerCase().match(/[aeiouyäöü]+/g) || ['x']).length;
+  const s = dauer / silben;
+  for (let k = 0; k < silben; k++) {
+    Z.impulse.push({ start: beginn + k * s, ende: beginn + k * s + s * 0.62, hoehe: 0.55 + 0.45 * Math.random() });
+  }
+}
+const wortDauer = (w, rate) => Math.max(140, Math.min(900, w.replace(/[^\p{L}\p{N}]/gu, '').length * 72)) / rate;
+const pause = w => (/[.!?]$/.test(w) ? 380 : /[,;:]$/.test(w) ? 200 : 40);
+function planen(woerter, rate, ab) { let t = ab; for (const { w } of woerter) { const d = wortDauer(w, rate); wortImpulse(w, t, d); t += d + pause(w) / rate; } }
+window.sprechProbe = text => planen(text.split(/\s+/).map(w => ({ w })), 1, performance.now());
+
+function sprich(text) {
+  text = (text || '').trim() || TESTSATZ;
+  if (!('speechSynthesis' in window)) { status('Dieser Browser kann nicht sprechen.'); planen(text.split(/\s+/).map(w => ({ w })), 1, performance.now()); return; }
+  const rate = 1.0, woerter = [];
+  text.replace(/\S+/g, (w, i) => { woerter.push({ w, i }); return w; });
+  speechSynthesis.cancel();
+  Z.impulse = [];
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'de-DE'; u.rate = rate; u.pitch = 0.95;
+  const st = stimmen[+stimmeWahl.value];
+  if (st) u.voice = st;
+  let grenzen = false, plan = null;
+  u.onstart = () => {
+    status('Nero spricht …');
+    plan = setTimeout(() => { if (!grenzen) planen(woerter, rate, performance.now()); }, 220);
+  };
+  u.onboundary = e => {
+    if (e.name && e.name !== 'word') return;
+    if (!grenzen) { grenzen = true; Z.impulse = []; }
+    const wo = woerter.find(x => e.charIndex >= x.i && e.charIndex < x.i + x.w.length) || woerter.find(x => x.i >= e.charIndex);
+    if (wo) wortImpulse(wo.w, performance.now(), wortDauer(wo.w, rate));
+  };
+  const ende = () => { clearTimeout(plan); status('Tippe auf „Sprich“.'); };
+  u.onend = ende; u.onerror = ende;
+  speechSynthesis.speak(u);
+}
+window.sprich = sprich;
+
+$('#sprich').addEventListener('click', () => sprich($('#text').value));
+$('#text').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#sprich').click(); } });
+$('#einstellungen').addEventListener('click', () => $('#panel').classList.toggle('offen'));
+</script>
 </body>
 </html>

@@ -14,8 +14,8 @@ Das Original der Seite liegt im privaten Repository unter `Tabelle/index.html`. 
 
 ## Nero
 
-Neros Gesicht, ein 3D-Kopf mit Stimme, liegt im Ordner `nero/`:
+Nero als leuchtende Kugel mit Stimme liegt im Ordner `nero/` (eine einzige Datei `index.html`):
 
 **Adresse:** https://antinightsystem.github.io/antinight-tabelle/nero/
 
-Auch das ist nur eine Kopie ohne Daten und Schlüssel. Das Original liegt im privaten Repository unter `Gesicht/seite/`, der Code unter `Gesicht/quelle/`. Lizenzen in `nero/LIZENZEN.md`.
+Auch das ist nur eine Kopie ohne Daten und Schlüssel. Das Original liegt im privaten Repository unter `Gesicht/seite/index.html`.
