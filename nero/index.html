@@ -57,7 +57,7 @@
   <input id="farbe" type="range" min="0" max="1" step="0.05" value="0.35">
   <label for="leben">Lebendigkeit</label>
   <input id="leben" type="range" min="0.3" max="2" step="0.05" value="1">
-  <p>Nero als Neutronenstern oder als Kugel. Der Stern dreht sich, seine Strahlen streichen durch den Raum und blitzen auf, wenn sie zu dir zeigen; beim Sprechen dreht er schneller und leuchtet. Die Kugel atmet und pulsiert beim Sprechen. Beide folgen deinem Finger. Die Stimme kommt vorerst vom Gerät. Auf dem iPhone klingen die Stimmen mit „Erweitert“ oder „Premium“ am besten (Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen → Deutsch).</p>
+  <p>Nero als Neutronenstern oder als Kugel. Der Stern steht still; Licht fließt langsam über seine Feldlinien, beim Sprechen leuchtet er auf. Die Kugel atmet und pulsiert beim Sprechen. Beide folgen deinem Finger. Die Stimme kommt vorerst vom Gerät. Auf dem iPhone klingen die Stimmen mit „Erweitert“ oder „Premium“ am besten (Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen → Deutsch).</p>
 </div>
 <div id="buehne"><canvas id="leinwand"></canvas><div id="fehler">Dieses Gerät kann die Kugel nicht zeichnen (WebGL fehlt).</div></div>
 <div id="status">Tippe auf „Sprich“.</div>
@@ -265,7 +265,7 @@ void main() {
       float dr = (L - Li) * s2;
       float w = 0.003 + 0.0045 * r;
       float linie = exp(-(dr * dr) / (w * w));
-      float fluss = 0.4 + 0.6 * pow(0.5 + 0.5 * sin(theta * 16.0 * sign(x) - uZeit * (2.2 + 5.0 * uLaut) * uLeben + float(k) * 1.7 + float(j) * 2.3), 2.0);
+      float fluss = 0.4 + 0.6 * pow(0.5 + 0.5 * sin(theta * 16.0 * sign(x) - uZeit * (0.9 + 2.0 * uLaut) * uLeben + float(k) * 1.7 + float(j) * 2.3), 2.0);
       vec3 lf = farbe(0.12 + 0.2 * float(j) + 0.04 * float(k), 1.0 - uFarbe);
       col += lf * linie * fluss * schraeg * (0.28 + 0.55 * uLaut + 0.3 * uTipp) * smoothstep(Rs, Rs * 1.4, r);
     }
@@ -347,10 +347,13 @@ const v3 = {
   punkt: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
   um: (v, k, w) => { const c = Math.cos(w), s = Math.sin(w), kv = v3.kreuz(k, v), d = v3.punkt(k, v) * (1 - c); return v.map((x, i) => x * c + kv[i] * s + k[i] * d); },
 };
+// Der Stern steht still (Drehen macht schwindelig): feste, schräge Magnetachse
 const ACHSE = v3.norm([0.15, 0.895, 0.42]);
-const MAG0 = v3.norm(v3.um(ACHSE, v3.norm(v3.kreuz(ACHSE, [0, 0, 1])), 60 * Math.PI / 180));
+const MAG = v3.norm([0.82, 0.5, 0.22]);
+const E1 = v3.norm(v3.kreuz(MAG, [0, 0, 1])), E2 = v3.kreuz(MAG, E1);
 $('#farbe').addEventListener('input', e => { Z.farbe = +e.target.value; localStorage.setItem('nero-farbe', Z.farbe); });
 $('#leben').addEventListener('input', e => { Z.leben = +e.target.value; localStorage.setItem('nero-leben', Z.leben); });
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) { Z.leben = 0.4; $('#leben').value = 0.4; }
 for (const [id, k] of [['farbe', 'nero-farbe'], ['leben', 'nero-leben']]) { const v = localStorage.getItem(k); if (v !== null) { $('#' + id).value = v; Z[id] = +v; } }
 
 const buehne = $('#buehne');
@@ -384,19 +387,15 @@ function bild(jetzt) {
   const ziel = lautJetzt(jetzt);
   Z.laut += (ziel - Z.laut) * Math.min(1, dt * (ziel > Z.laut ? 18 : 7));
   Z.tipp *= Math.exp(-dt * 3.2);
-  const ruhe = 0.25 * Math.sin(jetzt / 2900) * (1 - Math.min(1, Math.hypot(...Z.blickZiel)));
-  for (const k of [0, 1]) Z.blick[k] += ((Z.blickZiel[k] + (k ? ruhe * 0.4 : ruhe)) - Z.blick[k]) * Math.min(1, dt * 3);
-  Z.dreh += dt * (0.85 + 2.6 * Z.laut + 1.5 * Z.tipp) * Z.leben;
+  for (const k of [0, 1]) Z.blick[k] += (Z.blickZiel[k] * 0.3 - Z.blick[k]) * Math.min(1, dt * 2);
   const P = PROG[Z.gestalt] || PROG.kugel;
   if (gl && P) {
     const U = P.U;
     gl.useProgram(P.pr);
     gl.enableVertexAttribArray(P.a);
     gl.vertexAttribPointer(P.a, 2, gl.FLOAT, false, 0, 0);
-    const mag = v3.um(MAG0, ACHSE, Z.dreh);
-    const e1 = v3.norm(v3.kreuz(mag, ACHSE)), e2 = v3.kreuz(mag, e1);
-    gl.uniform3fv(U.uMag, mag); gl.uniform3fv(U.uE1, e1); gl.uniform3fv(U.uE2, e2); gl.uniform3fv(U.uAchse, ACHSE);
-    gl.uniform1f(U.uDreh, Z.dreh);
+    gl.uniform3fv(U.uMag, MAG); gl.uniform3fv(U.uE1, E1); gl.uniform3fv(U.uE2, E2); gl.uniform3fv(U.uAchse, ACHSE);
+    gl.uniform1f(U.uDreh, 0);
     gl.uniform2f(U.uRes, cv.width, cv.height);
     gl.uniform1f(U.uZeit, (jetzt - start) / 1000);
     gl.uniform1f(U.uLaut, Z.laut);
