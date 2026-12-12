@@ -36,6 +36,12 @@
   #antwort { text-align: center; font-size: 17px; line-height: 1.45; color: var(--text); padding: 0 22px 8px; min-height: 0; max-height: 28vh; overflow-y: auto; opacity: 0; transition: opacity .4s; }
   #antwort.da { opacity: 1; }
   #antwort .du { display: block; font-size: 13px; color: var(--leise); margin-bottom: 4px; }
+  #antwort .vorschlag { display: block; margin: 10px auto 2px; max-width: 520px; font-size: 14px; color: var(--leise); background: rgba(160,139,255,.08); border: 1px solid rgba(160,139,255,.3); border-radius: 12px; padding: 10px 12px; text-align: left; }
+  #antwort .vorschlag b { color: var(--text); font-weight: 600; }
+  #antwort .knoepfe { display: flex; gap: 10px; justify-content: center; margin-top: 8px; }
+  #antwort .knoepfe button { border: 0; border-radius: 10px; padding: 8px 16px; font: 600 14px 'Exo 2', sans-serif; cursor: pointer; }
+  #antwort .knoepfe .ja { background: var(--verlauf); color: #0A0A1A; }
+  #antwort .knoepfe .nein { background: rgba(160,139,255,.15); color: var(--text); }
   #text { flex: 1; min-width: 0; background: rgba(255,255,255,.06); border: 1px solid rgba(160,139,255,.35); color: var(--text); border-radius: 14px; padding: 13px 14px; font: inherit; font-size: 16px; outline: none; }
   #text:focus { border-color: #A08BFF; }
   #sprich { border: 0; border-radius: 14px; padding: 0 20px; font: 600 16px 'Exo 2', sans-serif; color: #0A0A1A; background: var(--verlauf); cursor: pointer; }
@@ -98,6 +104,7 @@
     <label for="gmodell">Modell</label>
     <select id="gmodell"></select>
     <button id="neuesgespraech" class="klein" type="button">Gespräch neu beginnen</button>
+    <label class="haken"><input id="sparen" type="checkbox" checked> Sparen: Smalltalk beantwortet ein kleines Modell ohne dein Systemwissen, Fragen zu deinem System das große mit Wissen.</label>
     <label class="haken"><input id="darflesen" type="checkbox"> Dieses Gehirn darf mein System lesen: Es nutzt meine Eingaben nicht zum Training (bezahlter Schlüssel oder Training abgeschaltet).</label>
     <p>Zuhören: Safari schickt deine Sprache zur Erkennung an Apple. Denken: Kostenlose KI-Dienste nutzen Eingaben oft zur Verbesserung (Google kostenlos immer). Dein System mit Notizen liest Nero deshalb nur, wenn du oben bestätigst, dass dieses Gehirn nicht mit deinen Eingaben trainiert.</p>
   </div>
@@ -1010,7 +1017,7 @@ const STICHWORTE = {
 function abteilungenZu(text) {
   const t = text.toLowerCase(), treffer = new Set();
   const agents = WISSEN.dateien.get('AGENTS.md') || '';
-  for (const a of WISSEN.abteilungen) {
+  for (const a of (WISSEN.abteilungen.length ? WISSEN.abteilungen : Object.keys(STICHWORTE))) {
     if (t.includes(a.toLowerCase())) { treffer.add(a); continue; }
     const zeile = agents.split('\n').find(z => z.startsWith('| ' + a + ' |'));
     const woerter = zeile ? zeile.split('|').slice(2).join(' ').toLowerCase().split(/[^a-zäöüß]+/).filter(w => w.length >= 4) : [];
@@ -1070,6 +1077,191 @@ $('#ghschluessel').addEventListener('change', e => { merk('ghschluessel', e.targ
 $('#wissenneu').addEventListener('click', async () => { try { status('Lade Wissen …'); await wissenLaden(true); status('Wissen geladen: ' + WISSEN.abteilungen.join(', ') + '.'); } catch (e) { status(e.message); } });
 wissenAnzeigen();
 
+// ---------- Sparen: braucht diese Frage Systemwissen? ----------
+const SCHREIB_WORTE = /(trag\w*|notier\w*|schreib\w*|eintrag\w*|speicher\w*|merk dir|füg\w*|vermerk\w*|halt\w* .{0,30}fest|leg\w* .{0,30}an)/i;
+const SYSTEM_WORTE = /(firma|system|abteilung|notiz|tabelle|routine|heute|dein tag|tag gelaufen|offen|entschied|entscheidung|erledig|plan|woche|projekt|marke|parnero|bericht|status|stand)/i;
+let letzteMitWissen = false;
+function brauchtWissen(frage) {
+  if (!$('#sparen').checked) return true;
+  if (SCHREIB_WORTE.test(frage) || SYSTEM_WORTE.test(frage) || abteilungenZu(frage).length) return true;
+  return letzteMitWissen && frage.trim().split(/\s+/).length <= 8;     // kurze Nachfrage zum Systemthema
+}
+
+// ---------- Hände (Stufe 4): Notizen und Tabellenzeilen eintragen, nur nach Niclas' Ja ----------
+const HAENDE = 'Du kannst jetzt auch etwas eintragen, aber nie löschen. Bittet Niclas dich, etwas zu notieren oder einzutragen, sag in einem Satz, was du eintragen willst, und hänge am Ende genau einen Block an, den du nicht vorliest: <<AKTION {json}>>. ' +
+  'Möglich sind: {"art":"notiz","abteilung":"<Abteilung>","text":"<kurze Notiz>"} für eine Notiz in deren NOTIZEN.md; ' +
+  '{"art":"zeile","abteilung":"<Abteilung>","blatt":"<Blattname>","werte":{"<Spaltenüberschrift>":"<Wert>"}} für eine neue Zeile in einem vorhandenen Tabellenblatt (nur Spaltenüberschriften aus „Tabellenblätter“, Datum als TT.MM.JJJJ); ' +
+  '{"art":"blatt","abteilung":"<Abteilung>","name":"<neuer Blattname>","spalten":["<Spalte>"],"werte":{"<Spalte>":"<Wert>"}} nur, wenn es kein passendes Blatt gibt. ' +
+  'Messwerte gehören in die Tabelle, Entscheidungen und Erkenntnisse in die Notizen. Ist etwas unklar, frag nach statt zu raten. Niclas bestätigt jeden Eintrag, bevor er gespeichert wird.';
+const BLAETTER = new Map();
+const spalte = i => String.fromCharCode(65 + i);
+async function blaetterLaden(abteilung) {
+  if (BLAETTER.has(abteilung)) return BLAETTER.get(abteilung);
+  const z = ghZugang(); if (!z) return [];
+  const r = await fetch(`https://api.github.com/repos/${z.repo}/contents/Daten/abteilungen/${encodeURIComponent(abteilung)}/blaetter?ref=${encodeURIComponent(z.branch)}`, { headers: { Authorization: 'Bearer ' + z.token, Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+  const dateien = r.ok ? (await r.json()).filter(x => x.type === 'file' && x.name.endsWith('.json')) : [];
+  const blaetter = [];
+  for (const d of dateien) {
+    try {
+      const j = JSON.parse(await ghDatei(`Daten/abteilungen/${abteilung}/blaetter/${d.name}`));
+      const kopf = [];
+      for (let i = 0; i < 26; i++) { const v = j.zellen?.[spalte(i) + '1']; if (v) kopf.push({ spalte: spalte(i), name: String(v) }); }
+      blaetter.push({ datei: d.name, name: j.name || d.name, pos: j.pos || 0, kopf });
+    } catch (e) { }
+  }
+  BLAETTER.set(abteilung, blaetter);
+  return blaetter;
+}
+async function blaetterText(abteilungen) {
+  const teile = [];
+  for (const a of abteilungen) {
+    const b = await blaetterLaden(a);
+    teile.push(`### Tabellenblätter ${a}\n` + (b.map(x => `- ${x.name}: ${x.kopf.map(k => k.name).join(', ') || '(ohne Überschriften)'}`).join('\n') || '- (keine)'));
+  }
+  return teile.join('\n\n');
+}
+function aktionHerausziehen(text) {
+  let m = text.match(/<<\s*AKTION\s*(\{[\s\S]*\})\s*>>/) || text.match(/AKTION\s*:?\s*(\{[\s\S]*\})/);
+  if (!m) return { text, aktion: null };
+  let aktion = null;
+  try { aktion = JSON.parse(m[1]); } catch (e) { try { aktion = JSON.parse(m[1].replace(/[“”]/g, '"')); } catch (e2) { } }
+  return { text: text.replace(m[0], '').replace(/<<|>>/g, '').trim(), aktion };
+}
+
+// GitHub: lesen mit Prüfsumme, schreiben (Inhalt als UTF-8)
+const b64ein = t => { const b = new TextEncoder().encode(t); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
+const b64aus = t => new TextDecoder().decode(Uint8Array.from(atob(String(t).replace(/\s/g, '')), c => c.charCodeAt(0)));
+async function ghHolen(pfad) {
+  const z = ghZugang();
+  const r = await fetch(`https://api.github.com/repos/${z.repo}/contents/${pfad.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(z.branch)}`, { headers: { Authorization: 'Bearer ' + z.token, Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+  if (r.status === 404) return { text: null, sha: null };
+  if (!r.ok) throw new Error('GitHub: Lesen ging nicht (' + r.status + ').');
+  const j = await r.json();
+  return { text: b64aus(j.content), sha: j.sha };
+}
+async function ghSchreiben(pfad, aendern, nachricht) {
+  const z = ghZugang();
+  for (let versuch = 0; versuch < 3; versuch++) {
+    const alt = await ghHolen(pfad);
+    const neu = aendern(alt.text);
+    const r = await fetch(`https://api.github.com/repos/${z.repo}/contents/${pfad.split('/').map(encodeURIComponent).join('/')}`, {
+      method: 'PUT', headers: { Authorization: 'Bearer ' + z.token, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: nachricht, content: b64ein(neu), branch: z.branch, ...(alt.sha ? { sha: alt.sha } : {}) }),
+    });
+    if (r.ok) return;
+    if (r.status === 409 || r.status === 422) continue;          // jemand hat gleichzeitig geschrieben: neu holen
+    if (r.status === 401 || r.status === 403 || r.status === 404) throw new Error('Dein GitHub-Schlüssel darf nicht schreiben. Er braucht „Contents: Read and write“ für ' + z.repo + '.');
+    throw new Error('GitHub: Schreiben ging nicht (' + r.status + ').');
+  }
+  throw new Error('GitHub: Datei wurde gerade woanders geändert. Bitte nochmal.');
+}
+const ordnen = x => Array.isArray(x) ? x.map(ordnen) : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map(k => [k, ordnen(x[k])])) : x;
+const alsJson = v => JSON.stringify(ordnen(v), null, 1) + '\n';
+const heuteIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+let offeneAktion = null;
+async function aktionPruefen(a) {
+  if (!a || typeof a !== 'object') return null;
+  const namen = [...WISSEN.abteilungen, 'Marke', 'Bunero'];
+  const abt = namen.find(n => n.toLowerCase() === String(a.abteilung || '').trim().toLowerCase());
+  if (!abt) return { fehler: `Die Abteilung „${a.abteilung}“ kenne ich nicht.` };
+  if (a.art === 'notiz') {
+    const text = String(a.text || '').trim();
+    if (!text || abt === 'Bunero') return { fehler: 'Für die Notiz fehlt der Text.' };
+    return { a: { ...a, abteilung: abt, text }, beschreibung: `Notiz bei <b>${abt}</b>: „${text}“` };
+  }
+  if (a.art === 'zeile') {
+    const blaetter = await blaetterLaden(abt);
+    const blatt = blaetter.find(b => b.name.toLowerCase() === String(a.blatt || '').trim().toLowerCase() || b.datei.replace('.json', '') === String(a.blatt || '').toLowerCase());
+    if (!blatt) return { fehler: `Das Blatt „${a.blatt}“ gibt es bei ${abt} nicht.` };
+    const werte = {};
+    for (const [k, v] of Object.entries(a.werte || {})) {
+      const kp = blatt.kopf.find(x => x.name.toLowerCase() === k.trim().toLowerCase());
+      if (!kp) return { fehler: `Die Spalte „${k}“ gibt es im Blatt ${blatt.name} nicht.` };
+      if (String(v).trim()) werte[kp.spalte] = { name: kp.name, wert: String(v).trim() };
+    }
+    if (!Object.keys(werte).length) return { fehler: 'Es fehlen die Werte für die neue Zeile.' };
+    return { a: { ...a, abteilung: abt, blatt, werte }, beschreibung: `Neue Zeile in <b>${abt} › ${blatt.name}</b>: ` + Object.values(werte).map(w => `${w.name} ${w.wert}`).join(', ') };
+  }
+  if (a.art === 'blatt') {
+    const spalten = (Array.isArray(a.spalten) ? a.spalten : Object.keys(a.werte || {})).map(x => String(x).trim()).filter(Boolean).slice(0, 26);
+    if (!a.name || !spalten.length) return { fehler: 'Für das neue Blatt fehlen Name oder Spalten.' };
+    return { a: { ...a, abteilung: abt, spalten }, beschreibung: `Neues Blatt <b>${abt} › ${a.name}</b> mit den Spalten ${spalten.join(', ')}` + (Object.keys(a.werte || {}).length ? ', erste Zeile: ' + Object.entries(a.werte).map(([k, v]) => `${k} ${v}`).join(', ') : '') };
+  }
+  return { fehler: 'Diese Art von Eintrag kann ich nicht.' };
+}
+
+async function aktionAusfuehren(v) {
+  const a = v.a;
+  if (a.art === 'notiz') {
+    const pfad = a.abteilung === 'Marke' ? 'Marke/NOTIZEN.md' : `Abteilungen/${a.abteilung}/NOTIZEN.md`;
+    const zeile = `- ${heuteIso()}: ${a.text} (von Nero eingetragen)`;
+    await ghSchreiben(pfad, alt => {
+      alt = alt || `# Notizen ${a.abteilung}\n`;
+      if (/^## Von Nero\s*$/m.test(alt)) return alt.replace(/^## Von Nero\s*$/m, m => m + '\n' + zeile);
+      const i = alt.search(/^## /m);
+      const block = `## Von Nero\n${zeile}\n\n`;
+      return i >= 0 ? alt.slice(0, i) + block + alt.slice(i) : alt.trimEnd() + '\n\n' + block;
+    }, `Nero: Notiz bei ${a.abteilung}`);
+    return `Notiert bei ${a.abteilung}.`;
+  }
+  const ordner = `Daten/abteilungen/${a.abteilung}/blaetter`;
+  if (a.art === 'zeile') {
+    await ghSchreiben(`${ordner}/${a.blatt.datei}`, alt => {
+      const j = JSON.parse(alt);
+      j.zellen = j.zellen || {};
+      const max = j.zeilen || 100;
+      let reihe = 2;
+      while (reihe <= max && a.blatt.kopf.some(k => j.zellen[k.spalte + reihe] !== undefined && String(j.zellen[k.spalte + reihe]).trim() !== '')) reihe++;
+      if (reihe > max) { j.zeilen = reihe; }
+      for (const [sp, w] of Object.entries(a.werte)) j.zellen[sp + reihe] = w.wert;
+      return alsJson(j);
+    }, `Nero: Eintrag in ${a.abteilung} › ${a.blatt.name}`);
+    BLAETTER.delete(a.abteilung);
+    return `Eingetragen in ${a.abteilung} › ${a.blatt.name}.`;
+  }
+  if (a.art === 'blatt') {
+    const blaetter = await blaetterLaden(a.abteilung);
+    let id = String(a.name).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'blatt';
+    while (blaetter.some(b => b.datei === id + '.json')) id += '-2';
+    const zellen = {}, format = {};
+    a.spalten.forEach((n, i) => { zellen[spalte(i) + '1'] = n; format[spalte(i) + '1'] = { b: true, f: 'violett', ra: { u: 2 } }; });
+    for (const [k, v] of Object.entries(a.werte || {})) { const i = a.spalten.findIndex(n => n.toLowerCase() === k.toLowerCase()); if (i >= 0 && String(v).trim()) zellen[spalte(i) + '2'] = String(v).trim(); }
+    const pos = Math.max(0, ...blaetter.map(b => b.pos || 0)) + 1;
+    await ghSchreiben(`${ordner}/${id}.json`, () => alsJson({ name: String(a.name), pos, zeilen: 100, zellen, format }), `Nero: neues Blatt ${a.abteilung} › ${a.name}`);
+    BLAETTER.delete(a.abteilung);
+    return `Blatt ${a.name} bei ${a.abteilung} angelegt.`;
+  }
+}
+
+function zeigeVorschlag(v) {
+  const el = $('#antwort');
+  const box = document.createElement('div'); box.className = 'vorschlag';
+  box.innerHTML = v.beschreibung;
+  const kn = document.createElement('div'); kn.className = 'knoepfe';
+  const ja = document.createElement('button'); ja.className = 'ja'; ja.textContent = 'Ja, eintragen';
+  const nein = document.createElement('button'); nein.className = 'nein'; nein.textContent = 'Nein';
+  ja.onclick = () => { freischalten(); bestaetigen(true); };
+  nein.onclick = () => { freischalten(); bestaetigen(false); };
+  kn.append(ja, nein); box.appendChild(kn); el.appendChild(box); el.classList.add('da');
+}
+async function bestaetigen(ja) {
+  const v = offeneAktion; offeneAktion = null;
+  document.querySelectorAll('#antwort .vorschlag').forEach(x => x.remove());
+  if (!v) return;
+  if (!ja) { zeigeAntwort('Gut, ich trage nichts ein.'); return sprich('Gut, ich trage nichts ein.'); }
+  status('Nero trägt ein …');
+  try {
+    const t = await aktionAusfuehren(v);
+    WISSEN.stand = 0;
+    zeigeAntwort('✓ ' + t);
+    verlauf.push({ rolle: 'nero', text: t });
+    status('Gespeichert. Die Tabelle und jede KI sehen es jetzt.');
+    await sprich(t);
+  } catch (e) { status(e.message || String(e)); zeigeAntwort('Das hat nicht geklappt: ' + (e.message || e)); }
+}
+window.bestaetigen = bestaetigen;
+
 // ---------- Gehirn: wer antwortet (austauschbar) ----------
 const NERO_ROLLE = 'Du bist Nero, der persönliche Assistent von Niclas und Chef seines Systems „Antinight“. ' +
   'Du sprichst gerade mit ihm über Stimme: Jede Antwort wird vorgelesen. Antworte auf Deutsch, per du, ruhig, freundlich und mit einem Hauch Geheimnis, wie ein weises Fabelwesen. ' +
@@ -1108,7 +1300,9 @@ function gehirnFelder() {
 gehirnWahl.addEventListener('change', () => { gehirn = gehirnWahl.value; merk('gehirn', gehirn); gehirnFelder(); });
 gSchluessel.addEventListener('change', () => { const g = GEHIRN[gehirn]; if (!g) return; merk('schluessel-' + g.schluessel, gSchluessel.value.trim()); if (gehirn === 'gemini') textModelleHolen(true); felderZeigen(); });
 gModell.addEventListener('change', () => merk('gmodell-' + gehirn, gModell.value));
-$('#neuesgespraech').addEventListener('click', () => { verlauf = []; WISSEN.stand = 0; zeigeAntwort(''); status('Neues Gespräch. Tippe auf das Mikrofon.'); });
+$('#sparen').checked = merk('sparen') !== '0';
+$('#sparen').addEventListener('change', e => merk('sparen', e.target.checked ? '1' : '0'));
+$('#neuesgespraech').addEventListener('click', () => { verlauf = []; offeneAktion = null; letzteMitWissen = false; WISSEN.stand = 0; zeigeAntwort(''); status('Neues Gespräch. Tippe auf das Mikrofon.'); });
 $('#darflesen').addEventListener('change', e => { merk('darflesen-' + gehirn, e.target.checked ? '1' : '0'); });
 $('#weiterleitung').addEventListener('change', e => { let u = e.target.value.trim(); if (u && !/^https:\/\//.test(u)) u = 'https://' + u; merk('cf-adresse', u.replace(/\/$/, '')); e.target.value = u; });
 
@@ -1143,10 +1337,21 @@ async function denken(frage) {
   if (!key) throw new Error('Für Antworten im ⚙ unter „Gehirn“ einen Schlüssel eintragen.');
   if (gehirn === 'cloudflare' && !merk('cf-adresse')) throw new Error('Im ⚙ unter „Gehirn“ die Adresse deines Cloudflare Workers eintragen.');
   // Stufe 3: Wissen aus dem Repository, aber nur, wenn dieses Gehirn nicht mit deinen Eingaben trainiert
-  let rolle = NERO_ROLLE, wissenHinweis = '';
-  if (merk('darflesen-' + gehirn) === '1' && ghZugang()) {
-    try { await wissenLaden(); rolle = NERO_ROLLE.replace(/Sein System mit den Abteilungen.*?Erfinde nichts\./, 'Erfinde nichts.') + '\n\n' + NERO_SYSTEM + '\n\n' + systemWissen(frage, g.mittel ? 'mittel' : g.klein ? 'klein' : 'gross'); }
+  let rolle = NERO_ROLLE, wissenHinweis = '', klein = false;
+  const darf = merk('darflesen-' + gehirn) === '1' && ghZugang();
+  const mitWissen = darf && (gehirn !== 'cloudflare' || brauchtWissen(frage));
+  letzteMitWissen = !!mitWissen;
+  if (mitWissen) {
+    try {
+      await wissenLaden();
+      rolle = NERO_ROLLE.replace(/Sein System mit den Abteilungen.*?Erfinde nichts\./, 'Erfinde nichts.') + '\n\n' + NERO_SYSTEM + '\n\n' + HAENDE + '\n\n' + systemWissen(frage, g.mittel ? 'mittel' : g.klein ? 'klein' : 'gross');
+      const zuletzt = verlauf.filter(v => v.rolle === 'du').slice(-2).map(v => v.text).join(' ');
+      if (SCHREIB_WORTE.test(frage + ' ' + zuletzt)) { const abt = abteilungenZu(frage + ' ' + zuletzt).filter(x => x !== 'Marke'); if (abt.length) rolle += '\n\n' + await blaetterText(abt.slice(0, 3)); }
+    }
     catch (e) { wissenHinweis = e.message; }
+  } else if (darf) {
+    klein = gehirn === 'cloudflare';     // Smalltalk: kleines Modell, ohne Systemwissen
+    rolle += '\n\nFür diese Plauderei hast du die Notizen nicht vor dir. Fragt Niclas nach seinem System, seinen Abteilungen oder Aufgaben, antworte, dass du gern nachsiehst, wenn er es konkret sagt.';
   } else if (ghZugang() && merk('darflesen-' + gehirn) !== '1') {
     wissenHinweis = 'Dein System lese ich erst, wenn du im ⚙ bestätigst, dass dieses Gehirn nicht mit deinen Eingaben trainiert.';
   }
@@ -1190,7 +1395,7 @@ async function denken(frage) {
     try {
       r = await fetch(url, {
         method: 'POST', headers: cf ? { 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-        body: JSON.stringify({ model: gModell.value, messages: [{ role: 'system', content: rolle }, ...verlauf.map(v => ({ role: v.rolle === 'du' ? 'user' : 'assistant', content: v.text }))], ...(cf ? { max_tokens: 600 } : {}) }),
+        body: JSON.stringify({ model: cf ? (klein ? '@cf/meta/llama-3.1-8b-instruct-fast' : gModell.value === 'automatisch' ? '@cf/meta/llama-3.3-70b-instruct-fp8-fast' : gModell.value) : gModell.value, messages: [{ role: 'system', content: rolle }, ...verlauf.map(v => ({ role: v.rolle === 'du' ? 'user' : 'assistant', content: v.text }))], ...(cf ? { max_tokens: 600 } : {}) }),
       });
     } catch (e) { verlauf.pop(); throw new Error(cf ? 'Dein Cloudflare Worker antwortet nicht. Adresse im ⚙ prüfen.' : 'Keine Verbindung zum Gehirn.'); }
     const roh = await r.text();
@@ -1202,7 +1407,14 @@ async function denken(frage) {
     if (!j) { verlauf.pop(); throw new Error('Unerwartete Antwort' + (cf ? ' deines Workers' : '') + ': „' + roh.slice(0, 60) + '“. ' + (cf ? 'Hat der Worker schon Version 3? Im Browser aufrufen und nachsehen.' : '')); }
     antwort = j.choices?.[0]?.message?.content || '';
   }
-  antwort = sauberSprechen(antwort);
+  const zug = aktionHerausziehen(antwort);
+  antwort = sauberSprechen(zug.text);
+  offeneAktion = null;
+  if (zug.aktion && mitWissen) {
+    const v = await aktionPruefen(zug.aktion);
+    if (v && v.fehler) antwort = (antwort ? antwort + ' ' : '') + v.fehler;
+    else if (v) { offeneAktion = v; if (!/\?\s*$/.test(antwort)) antwort += ' Soll ich das so eintragen?'; }
+  }
   if (!antwort) { verlauf.pop(); throw new Error('Keine Antwort bekommen.'); }
   verlauf.push({ rolle: 'nero', text: antwort });
   return antwort;
@@ -1227,6 +1439,11 @@ async function fragen(frage) {
   if (!frage) { status('Tippe auf das Mikrofon oder schreib etwas.'); return; }
   $('#text').value = '';
   if (gehirn === 'aus') { zeigeAntwort(frage); return sprich(frage); }
+  if (offeneAktion) {
+    if (/^(ja|jap|jo|klar|genau|gern|mach|trag|ok|okay|passt|bitte)\b/i.test(frage)) return bestaetigen(true);
+    if (/^(nein|nö|ne|lass|abbrech|stopp|doch nicht)\b/i.test(frage)) return bestaetigen(false);
+    offeneAktion = null;
+  }
   zeigeAntwort('', frage);
   Z.denken = true; status('Nero denkt nach …');
   const seit = performance.now();
@@ -1236,6 +1453,7 @@ async function fragen(frage) {
     clearInterval(zaehler);
     Z.denken = false;
     zeigeAntwort(antwort, frage);
+    if (offeneAktion) zeigeVorschlag(offeneAktion);
     await sprich(antwort);
   } catch (e) {
     clearInterval(zaehler);
