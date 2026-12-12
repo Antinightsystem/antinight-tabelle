@@ -1174,8 +1174,15 @@ async function denken(frage) {
         body: JSON.stringify({ model: gModell.value, messages: [{ role: 'system', content: rolle }, ...verlauf.map(v => ({ role: v.rolle === 'du' ? 'user' : 'assistant', content: v.text }))], ...(g.klein ? { max_tokens: 600 } : {}) }),
       });
     } catch (e) { verlauf.pop(); throw new Error(gehirn === 'github' ? (merk('github-weiterleitung') ? 'Die Weiterleitung antwortet nicht. Adresse im ⚙ prüfen.' : 'GitHub lässt die Anfrage aus dem Browser nicht zu. Dafür braucht Nero eine kleine Weiterleitung (Adresse im ⚙ unter Gehirn).') : 'Keine Verbindung zum Gehirn.'); }
-    if (!r.ok) { verlauf.pop(); if (gehirn === 'github' && (r.status === 401 || r.status === 403)) throw new Error('Dein GitHub-Schlüssel braucht die Berechtigung „Models: Read-only“ (siehe ⚙).'); throw new Error(await fehlertext(r)); }
-    const j = await r.json();
+    const roh = await r.text();
+    let j = null; try { j = JSON.parse(roh); } catch (e) { }
+    if (!r.ok) {
+      verlauf.pop();
+      if (gehirn === 'github' && /Nicht erlaubt/.test(roh)) throw new Error('Die Weiterleitung lehnt ab: Sie erlaubt nur Anfragen von antinightsystem.github.io.');
+      if (gehirn === 'github' && (r.status === 401 || r.status === 403)) throw new Error('Dein GitHub-Schlüssel braucht die Berechtigung „Models: Read-only“ (siehe ⚙). ' + (j?.error?.message || roh).slice(0, 120));
+      throw new Error('Fehler ' + r.status + ': ' + ((j && (j.error?.message || j.message)) || roh).slice(0, 160));
+    }
+    if (!j) { verlauf.pop(); throw new Error('Unerwartete Antwort' + (gehirn === 'github' ? ' der Weiterleitung' : '') + ': „' + roh.slice(0, 60) + '“. ' + (/Hello World/i.test(roh) ? 'Der Worker hat noch den alten Code: bei Cloudflare auf „Deploy“ klicken.' : '')); }
     antwort = j.choices?.[0]?.message?.content || '';
   }
   antwort = sauberSprechen(antwort);
