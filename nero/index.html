@@ -29,6 +29,13 @@
   #buehne canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   #status { text-align: center; font-family: 'Share Tech Mono', monospace; font-size: 13px; color: var(--leise); min-height: 18px; padding: 0 16px 8px; }
   .leiste { display: flex; gap: 10px; padding: 0 14px calc(env(safe-area-inset-bottom) + 14px); }
+  #mikro { flex: none; width: 50px; border-radius: 50%; border: 1px solid rgba(160,139,255,.45); background: rgba(160,139,255,.12); color: var(--text); display: grid; place-items: center; cursor: pointer; transition: background .2s, box-shadow .2s; }
+  #mikro.an { background: var(--verlauf); color: #0A0A1A; border-color: transparent; box-shadow: 0 0 0 0 rgba(6,182,212,.6); animation: hoeren 1.4s ease-out infinite; }
+  @keyframes hoeren { 0% { box-shadow: 0 0 0 0 rgba(6,182,212,.55); } 100% { box-shadow: 0 0 0 14px rgba(6,182,212,0); } }
+  #mikro[hidden] { display: none; }
+  #antwort { text-align: center; font-size: 17px; line-height: 1.45; color: var(--text); padding: 0 22px 8px; min-height: 0; max-height: 28vh; overflow-y: auto; opacity: 0; transition: opacity .4s; }
+  #antwort.da { opacity: 1; }
+  #antwort .du { display: block; font-size: 13px; color: var(--leise); margin-bottom: 4px; }
   #text { flex: 1; min-width: 0; background: rgba(255,255,255,.06); border: 1px solid rgba(160,139,255,.35); color: var(--text); border-radius: 14px; padding: 13px 14px; font: inherit; font-size: 16px; outline: none; }
   #text:focus { border-color: #A08BFF; }
   #sprich { border: 0; border-radius: 14px; padding: 0 20px; font: 600 16px 'Exo 2', sans-serif; color: #0A0A1A; background: var(--verlauf); cursor: pointer; }
@@ -42,12 +49,15 @@
   #panel p { font-size: 12px; color: var(--leise); margin: 12px 0 0; line-height: 1.4; }
   #panel { max-height: calc(100dvh - env(safe-area-inset-top) - 150px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
   #panel input[type=text], #panel input[type=password] { background: #15122F; color: var(--text); border: 1px solid rgba(160,139,255,.35); border-radius: 8px; padding: 8px; font: inherit; font-size: 15px; outline: none; }
-  #panel .feld { display: none; }
+  #panel .feld, #panel .gfeld { display: none; }
+  #panel .gfeld.an { display: block; }
+  #panel .gfeld label:first-child { margin-top: 10px; }
   #panel .feld label:first-child { margin-top: 10px; }
   #panel .feld.an { display: block; }
   #panel .klein { margin-top: 8px; width: 100%; background: rgba(160,139,255,.15); color: var(--text); border: 1px solid rgba(160,139,255,.35); border-radius: 8px; padding: 8px; font: inherit; font-size: 14px; cursor: pointer; }
   body.hell { --text: #1E1B4B; --leise: #66648F; background: #F6F7FD; }
   body.hell #text { background: #FFFFFF; border-color: rgba(106,76,224,.25); }
+  body.hell #mikro { background: #FFFFFF; border-color: rgba(106,76,224,.3); }
   body.hell #panel { background: rgba(255,255,255,.95); border-color: rgba(106,76,224,.22); }
   body.hell #panel select, body.hell #panel input[type=text], body.hell #panel input[type=password] { background: #F3F5FC; color: #1E1B4B; border-color: rgba(106,76,224,.28); }
   body.hell #panel .klein { color: #1E1B4B; }
@@ -65,6 +75,21 @@
   <select id="form"><option value="nero">Nero mit Augen</option><option value="kugel">Glas-Kugel</option></select>
   <label for="hintergrund">Hintergrund</label>
   <select id="hintergrund"><option value="dunkel">Dunkel</option><option value="hell">Hell</option><option value="auto">wie das Gerät</option></select>
+  <label for="gehirn">Gehirn (wer antwortet)</label>
+  <select id="gehirn">
+    <option value="gemini">Google (Gemini)</option>
+    <option value="openai">OpenAI</option>
+    <option value="openrouter">OpenRouter (viele Modelle)</option>
+    <option value="aus">Aus: Nero spricht nur nach</option>
+  </select>
+  <div class="gfeld" data-fuer="gemini openai openrouter">
+    <label for="gschluessel">Schlüssel fürs Gehirn (bleibt nur auf diesem Gerät)</label>
+    <input id="gschluessel" type="password" autocomplete="off" spellcheck="false" placeholder="hier einfügen">
+    <label for="gmodell">Modell</label>
+    <select id="gmodell"></select>
+    <button id="neuesgespraech" class="klein" type="button">Gespräch neu beginnen</button>
+    <p>Zuhören: Safari schickt deine Sprache zur Erkennung an Apple. Denken: Kostenlos nutzt Google deine Eingaben zur Verbesserung, also noch nichts Privates sagen; dafür später einen bezahlten Schlüssel nehmen.</p>
+  </div>
   <label for="anbieter">Stimme von</label>
   <select id="anbieter">
     <option value="frei">Freie Stimme (auf dem Gerät, ohne Grenze)</option>
@@ -121,13 +146,17 @@
   <input id="farbe" type="range" min="0" max="1" step="0.05" value="1">
   <label for="leben">Lebendigkeit</label>
   <input id="leben" type="range" min="0.3" max="2" step="0.05" value="2">
-  <p>Nero als runde Glaskugel mit leuchtenden Augen, die blinzeln und deinem Finger folgen; beim Sprechen leuchtet er auf. Wahlweise die blaue Glas-Kugel. Stimme vom Gerät: Apple gibt Webseiten nur die eingebauten Stimmen frei, keine Siri-Stimmen; nachgeladene „Premium“-Stimmen erscheinen in Safari oft nicht. Natürlicher klingt die Google-Stimme (Gemini).</p>
+  <p>Nero hört zu, wenn du auf das Mikrofon tippst, und antwortet mit seiner Stimme. Er ist eine runde Glaskugel mit leuchtenden Augen, die blinzeln und deinem Finger folgen; beim Zuhören leuchtet er sanft, beim Nachdenken schaut er nach oben, beim Sprechen leuchtet er auf. Wahlweise die blaue Glas-Kugel. Stimme vom Gerät: Apple gibt Webseiten nur die eingebauten Stimmen frei, keine Siri-Stimmen; nachgeladene „Premium“-Stimmen erscheinen in Safari oft nicht. Natürlicher klingt die Google-Stimme (Gemini).</p>
 </div>
 <div id="buehne"><canvas id="leinwand"></canvas><div id="fehler">Dieses Gerät kann die Kugel nicht zeichnen (WebGL fehlt).</div></div>
-<div id="status">Tippe auf „Sprich“.</div>
+<div id="status">Tippe auf das Mikrofon und sprich.</div>
+<div id="antwort" aria-live="polite"></div>
 <div class="leiste">
-  <input id="text" type="text" placeholder="Was soll Nero sagen?" autocomplete="off" enterkeyhint="send">
-  <button id="sprich">Sprich</button>
+  <button id="mikro" aria-label="Sprechen" title="Tippen und sprechen">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 0 0-7 0v5A3.5 3.5 0 0 0 12 15Zm6-3.5a.9.9 0 1 0-1.8 0 4.2 4.2 0 0 1-8.4 0 .9.9 0 1 0-1.8 0 6 6 0 0 0 5.1 5.93V20H8.6a.9.9 0 1 0 0 1.8h6.8a.9.9 0 1 0 0-1.8H12.9v-2.57A6 6 0 0 0 18 11.5Z"/></svg>
+  </button>
+  <input id="text" type="text" placeholder="Sprich oder schreib mit Nero …" autocomplete="off" enterkeyhint="send">
+  <button id="sprich">Senden</button>
 </div>
 
 <script id="vs" type="x-shader/x-vertex">
@@ -445,10 +474,12 @@ function bild(jetzt) {
   const dt = Math.min(0.1, (jetzt - letzte) / 1000); letzte = jetzt;
   // bei zu langsamen Bildern die Auflösung senken
   if (dt > 0.045) { if (++langsam > 40 && aufloesung > 0.75) { aufloesung *= 0.8; groesse(); langsam = 0; } } else langsam = Math.max(0, langsam - 1);
-  const ziel = Math.max(lautJetzt(jetzt), huelleJetzt());
+  const puls = 0.5 + 0.5 * Math.sin(jetzt / 300);
+  const ziel = Math.max(lautJetzt(jetzt), huelleJetzt(), Z.hoeren ? 0.12 + 0.12 * puls : 0, Z.denken ? 0.06 + 0.06 * Math.sin(jetzt / 450) : 0);
   Z.laut += (ziel - Z.laut) * Math.min(1, dt * (ziel > Z.laut ? 18 : 7));
   Z.tipp *= Math.exp(-dt * 3.2);
-  for (const k of [0, 1]) Z.blick[k] += (Z.blickZiel[k] * 0.3 - Z.blick[k]) * Math.min(1, dt * 2);
+  const zielBlick = Z.denken ? [-0.9, 1.1] : Z.blickZiel;          // beim Nachdenken schaut er nach oben
+  for (const k of [0, 1]) Z.blick[k] += (zielBlick[k] * 0.3 - Z.blick[k]) * Math.min(1, dt * 2);
   // Blinzeln: alle paar Sekunden, manchmal doppelt
   const sek = (jetzt - start) / 1000;
   if (!Z.naechstesBlinzeln) Z.naechstesBlinzeln = sek + 2.5;
@@ -504,7 +535,7 @@ stil.value = merk('stil') || stil.value;
 function felderZeigen() {
   document.querySelectorAll('#panel .feld').forEach(f => f.classList.toggle('an', f.dataset.fuer.split(' ').includes(anbieter)));
   if (anbieter === 'geraet') return;
-  if (anbieter === 'frei') { freieLaden().then(() => status('Freie Stimme bereit. Tippe auf „Sprich“.')).catch(e => status(e.message)); return; }
+  if (anbieter === 'frei') { freieLaden().then(() => status('Freie Stimme bereit. Tippe auf das Mikrofon und sprich.')).catch(e => status(e.message)); return; }
   schluessel.value = merk('schluessel-' + anbieter) || '';
   let liste = KI_STIMMEN[anbieter];
   if (anbieter === 'elevenlabs') { try { liste = JSON.parse(merk('elevenlabs-stimmen') || '[]'); } catch { liste = []; } }
@@ -855,7 +886,7 @@ function sprichGeraet(text, hinweis) {
     const wo = woerter.find(x => e.charIndex >= x.i && e.charIndex < x.i + x.w.length) || woerter.find(x => x.i >= e.charIndex);
     if (wo) wortImpulse(wo.w, performance.now(), wortDauer(wo.w, rate));
   };
-  const ende = () => { clearTimeout(plan); status(hinweis ? 'Hinweis: ' + hinweis : 'Tippe auf „Sprich“.'); };
+  const ende = () => { clearTimeout(plan); status(hinweis ? 'Hinweis: ' + hinweis : 'Tippe auf das Mikrofon und sprich.'); };
   u.onend = ende; u.onerror = ende;
   speechSynthesis.speak(u);
 }
@@ -897,16 +928,171 @@ async function sprich(text) {
     sprichGeraet(text, e.message || String(e));
   }
 }
-spieler.addEventListener('ended', () => { huelle = null; status('Tippe auf „Sprich“.'); });
+spieler.addEventListener('ended', () => { if (!spieler.src.startsWith('blob:')) return; huelle = null; if (!Z.denken && !Z.hoeren) status(Erkennung ? 'Tippe auf das Mikrofon und sprich.' : 'Schreib Nero etwas.'); });
 window.sprich = sprich;
 felderZeigen();
 try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }
 
-$('#sprich').addEventListener('click', () => {
+// ---------- Gehirn: wer antwortet (austauschbar) ----------
+const NERO_ROLLE = 'Du bist Nero, der persönliche Assistent von Niclas und Chef seines Systems „Antinight“. ' +
+  'Du sprichst gerade mit ihm über Stimme: Jede Antwort wird vorgelesen. Antworte auf Deutsch, per du, ruhig, freundlich und mit einem Hauch Geheimnis, wie ein weises Fabelwesen. ' +
+  'Halte dich kurz: höchstens drei Sätze, keine Listen, keine Überschriften, keine Sonderzeichen, keine Emojis. ' +
+  'Sein System mit den Abteilungen und Notizen kennst du noch nicht im Detail; fragt er danach, sag ehrlich, dass du das in der nächsten Ausbaustufe lernst. Erfinde nichts.';
+const GEHIRN = {
+  gemini: { schluessel: 'gemini', modelle: ['gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'] },
+  openai: { schluessel: 'openai', modelle: ['gpt-5-mini', 'gpt-5', 'gpt-4.1-mini'] },
+  openrouter: { schluessel: 'openrouter', modelle: ['openrouter/auto'] },
+};
+const gehirnWahl = $('#gehirn'), gSchluessel = $('#gschluessel'), gModell = $('#gmodell');
+let gehirn = merk('gehirn') || 'gemini';
+gehirnWahl.value = gehirn;
+let verlauf = [];
+function gehirnFelder() {
+  document.querySelectorAll('#panel .gfeld').forEach(f => f.classList.toggle('an', f.dataset.fuer.split(' ').includes(gehirn)));
+  const g = GEHIRN[gehirn]; if (!g) return;
+  gSchluessel.value = merk('schluessel-' + g.schluessel) || '';
+  const gemerkt = merk('gmodell-' + gehirn);
+  const liste = [...new Set([gemerkt, ...g.modelle].filter(Boolean))];
+  gModell.innerHTML = liste.map(m => `<option>${m}</option>`).join('');
+  gModell.value = gemerkt || liste[0];
+  if (gehirn === 'gemini') textModelleHolen();
+}
+gehirnWahl.addEventListener('change', () => { gehirn = gehirnWahl.value; merk('gehirn', gehirn); gehirnFelder(); });
+gSchluessel.addEventListener('change', () => { const g = GEHIRN[gehirn]; if (!g) return; merk('schluessel-' + g.schluessel, gSchluessel.value.trim()); if (gehirn === 'gemini') textModelleHolen(true); felderZeigen(); });
+gModell.addEventListener('change', () => merk('gmodell-' + gehirn, gModell.value));
+$('#neuesgespraech').addEventListener('click', () => { verlauf = []; zeigeAntwort(''); status('Neues Gespräch. Tippe auf das Mikrofon.'); });
+
+// Gemini: schnelle Textmodelle mit dem eigenen Schlüssel finden
+let textModelleGeholt = false;
+async function textModelleHolen(neu) {
+  const key = merk('schluessel-gemini');
+  if (!key || (textModelleGeholt && !neu)) return;
+  try {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key } });
+    if (!r.ok) return;
+    const namen = ((await r.json()).models || []).filter(m => (m.supportedGenerationMethods || ['generateContent']).includes('generateContent')).map(m => m.name.replace('models/', ''))
+      .filter(n => /^gemini/.test(n) && /flash/.test(n) && !/(tts|image|audio|live|embed|native|thinking|robotics|computer|exp)/.test(n));
+    if (!namen.length) return;
+    const rang = n => (/lite/.test(n) ? 0.5 : 0) + (/preview/.test(n) ? 0.3 : 0) - parseFloat((n.match(/(\d+(?:\.\d+)?)/) || [0, 0])[1]) * 10;
+    namen.sort((a, b) => rang(a) - rang(b));
+    const gemerkt = merk('gmodell-gemini');
+    gModell.innerHTML = namen.map(n => `<option>${n}</option>`).join('');
+    gModell.value = gemerkt && namen.includes(gemerkt) ? gemerkt : namen[0];
+    textModelleGeholt = true;
+  } catch (e) { }
+}
+
+function sauberSprechen(t) {
+  return t.replace(/```[\s\S]*?```/g, ' ').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*_#>`~|]/g, '').replace(/^\s*[-•]\s+/gm, '')
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').replace(/\s+/g, ' ').trim();
+}
+
+async function denken(frage) {
+  const g = GEHIRN[gehirn];
+  const key = g && merk('schluessel-' + g.schluessel);
+  if (!key) throw new Error('Für Antworten im ⚙ unter „Gehirn“ einen Schlüssel eintragen.');
+  verlauf.push({ rolle: 'du', text: frage });
+  verlauf = verlauf.slice(-14);
+  let antwort = '';
+  if (gehirn === 'gemini') {
+    const kandidaten = [...new Set([gModell.value, ...[...gModell.options].map(o => o.value), ...g.modelle].filter(Boolean))];
+    let r = null;
+    suche: for (const modell of kandidaten) {
+      for (let versuch = 0; versuch < 2; versuch++) {
+        r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modell}:generateContent`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: NERO_ROLLE }] },
+            contents: verlauf.map(v => ({ role: v.rolle === 'du' ? 'user' : 'model', parts: [{ text: v.text }] })),
+            generationConfig: { temperature: 0.8, maxOutputTokens: 1024 },
+          }),
+        });
+        if (r.ok) break suche;
+        if (r.status === 404 || r.status === 429) continue suche;
+        if (r.status >= 500) { if (versuch === 0) { await new Promise(x => setTimeout(x, 1200)); continue; } continue suche; }
+        verlauf.pop(); throw new Error(await fehlertext(r));
+      }
+    }
+    if (!r || !r.ok) { verlauf.pop(); throw new Error(r && r.status === 429 ? 'Tageslimit von Google erreicht.' : 'Google ist gerade überlastet. Bitte gleich nochmal.'); }
+    const j = await r.json();
+    antwort = (j.candidates?.[0]?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join(' ');
+  } else {
+    const url = gehirn === 'openai' ? 'https://api.openai.com/v1/chat/completions' : 'https://openrouter.ai/api/v1/chat/completions';
+    const r = await fetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+      body: JSON.stringify({ model: gModell.value, messages: [{ role: 'system', content: NERO_ROLLE }, ...verlauf.map(v => ({ role: v.rolle === 'du' ? 'user' : 'assistant', content: v.text }))] }),
+    });
+    if (!r.ok) { verlauf.pop(); throw new Error(await fehlertext(r)); }
+    const j = await r.json();
+    antwort = j.choices?.[0]?.message?.content || '';
+  }
+  antwort = sauberSprechen(antwort);
+  if (!antwort) { verlauf.pop(); throw new Error('Keine Antwort bekommen.'); }
+  verlauf.push({ rolle: 'nero', text: antwort });
+  return antwort;
+}
+window.denken = denken;
+
+function zeigeAntwort(antwort, frage) {
+  const el = $('#antwort');
+  el.innerHTML = '';
+  if (frage) { const d = document.createElement('span'); d.className = 'du'; d.textContent = '„' + frage + '“'; el.appendChild(d); }
+  if (antwort) el.appendChild(document.createTextNode(antwort));
+  el.classList.toggle('da', !!(antwort || frage));
+}
+
+function freischalten() {
   // iPhone: Abspielen nur direkt nach dem Tippen erlaubt, darum hier kurz freischalten
   if (anbieter !== 'geraet' && !spieler.src.startsWith('blob:')) { spieler.src = STILLE; spieler.play().catch(() => { }); }
-  sprich($('#text').value);
+}
+
+async function fragen(frage) {
+  frage = (frage || '').trim();
+  if (!frage) { status('Tippe auf das Mikrofon oder schreib etwas.'); return; }
+  $('#text').value = '';
+  if (gehirn === 'aus') { zeigeAntwort(frage); return sprich(frage); }
+  zeigeAntwort('', frage);
+  Z.denken = true; status('Nero denkt nach …');
+  try {
+    const antwort = await denken(frage);
+    Z.denken = false;
+    zeigeAntwort(antwort, frage);
+    await sprich(antwort);
+  } catch (e) {
+    Z.denken = false;
+    status(e.message || String(e));
+  }
+}
+window.fragen = fragen;
+
+// ---------- Zuhören ----------
+const Erkennung = window.SpeechRecognition || window.webkitSpeechRecognition;
+let erkennung = null;
+const mikro = $('#mikro');
+if (!Erkennung) mikro.hidden = true;
+function zuhoerenStoppen() { Z.hoeren = false; mikro.classList.remove('an'); try { erkennung && erkennung.stop(); } catch (e) { } }
+mikro.addEventListener('click', () => {
+  freischalten();
+  if (Z.hoeren) { zuhoerenStoppen(); return; }
+  auftrag++; spieler.pause(); speechSynthesis?.cancel?.();
+  erkennung = new Erkennung();
+  erkennung.lang = 'de-DE';
+  erkennung.interimResults = true;
+  erkennung.continuous = false;
+  let endgueltig = '';
+  erkennung.onstart = () => { Z.hoeren = true; mikro.classList.add('an'); status('Nero hört zu …'); };
+  erkennung.onresult = e => {
+    let zwischen = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) endgueltig += t; else zwischen += t; }
+    $('#text').value = (endgueltig + ' ' + zwischen).trim();
+  };
+  erkennung.onerror = e => { zuhoerenStoppen(); status(e.error === 'not-allowed' ? 'Bitte erlaube das Mikrofon für diese Seite.' : e.error === 'no-speech' ? 'Ich habe nichts gehört. Tippe nochmal auf das Mikrofon.' : 'Zuhören ging nicht (' + e.error + ').'); };
+  erkennung.onend = () => { const war = Z.hoeren; zuhoerenStoppen(); const t = ($('#text').value || endgueltig).trim(); if (war && t) fragen(t); else if (war) status('Ich habe nichts gehört. Tippe nochmal auf das Mikrofon.'); };
+  try { erkennung.start(); } catch (e) { status('Zuhören ging nicht: ' + e.message); }
 });
+
+$('#sprich').addEventListener('click', () => { freischalten(); fragen($('#text').value); });
+gehirnFelder();
 $('#text').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#sprich').click(); } });
 $('#einstellungen').addEventListener('click', () => $('#panel').classList.toggle('offen'));
 </script>
