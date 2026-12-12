@@ -62,7 +62,7 @@
 </header>
 <div id="panel">
   <label for="gestalt">Gestalt</label>
-  <select id="gestalt"><option value="blase">Blase</option><option value="stern">Neutronenstern</option><option value="kugel">Leuchtender Stern</option></select>
+  <select id="gestalt"><option value="blase">Sternennebel</option><option value="stern">Neutronenstern</option><option value="kugel">Leuchtender Stern</option></select>
   <label for="hintergrund">Hintergrund</label>
   <select id="hintergrund"><option value="auto">wie das Gerät (hell oder dunkel)</option><option value="hell">Hell</option><option value="dunkel">Dunkel</option></select>
   <label for="anbieter">Stimme von</label>
@@ -117,7 +117,7 @@
   <input id="farbe" type="range" min="0" max="1" step="0.05" value="0.6">
   <label for="leben">Lebendigkeit</label>
   <input id="leben" type="range" min="0.3" max="2" step="0.05" value="1">
-  <p>Nero als Blase, Neutronenstern oder leuchtender Stern. Der Stern steht still, seine Strahlen laufen waagrecht wie der Strich unter dem Logo; Licht fließt langsam über die Feldlinien, beim Sprechen leuchtet er auf. Die Kugel atmet und pulsiert beim Sprechen. Beide folgen deinem Finger. Stimme vom Gerät: Auf dem iPhone klingen die Stimmen mit „Erweitert“ oder „Premium“ am besten (Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen → Deutsch). Natürlicher klingen Gemini, OpenAI und ElevenLabs.</p>
+  <p>Nero als Sternennebel, Neutronenstern oder leuchtender Stern. Der Stern steht still, seine Strahlen laufen waagrecht wie der Strich unter dem Logo; Licht fließt langsam über die Feldlinien, beim Sprechen leuchtet er auf. Die Kugel atmet und pulsiert beim Sprechen. Beide folgen deinem Finger. Stimme vom Gerät: Auf dem iPhone klingen die Stimmen mit „Erweitert“ oder „Premium“ am besten (Einstellungen → Bedienungshilfen → Gesprochene Inhalte → Stimmen → Deutsch). Natürlicher klingen Gemini, OpenAI und ElevenLabs.</p>
 </div>
 <div id="buehne"><canvas id="leinwand"></canvas><div id="fehler">Dieses Gerät kann die Kugel nicht zeichnen (WebGL fehlt).</div></div>
 <div id="status">Tippe auf „Sprich“.</div>
@@ -274,72 +274,61 @@ void main() {
 }
 </script>
 <script id="fs-blase" type="x-shader/x-fragment">
-// Blase: schillernde, milchige Hülle mit weichem Rand, innen ein leuchtender Kern mit Punktraster.
-vec3 pastell(float t) {
-  t = fract(t);
-  vec3 a = vec3(0.78, 0.71, 0.99), b = vec3(0.60, 0.78, 1.0), c = vec3(0.52, 0.89, 0.96), d = vec3(0.58, 0.91, 0.78);
-  if (t < 0.25) return mix(a, b, t * 4.0);
-  if (t < 0.5) return mix(b, c, (t - 0.25) * 4.0);
-  if (t < 0.75) return mix(c, d, (t - 0.5) * 4.0);
-  return mix(d, a, (t - 0.75) * 4.0);
+// Sternennebel: leuchtendes Gas ohne festen Rand, zur Mitte dichter und heller, außen feine Schleier, Sterne darin.
+float sterne(vec2 uv, float dichte, float anteil) {
+  vec2 g = uv * dichte, gi = floor(g);
+  float h = h21(gi);
+  if (h < 1.0 - anteil) return 0.0;
+  vec2 pos = vec2(h21(gi + 3.1), h21(gi + 7.7)) * 0.7 + 0.15;
+  float d = length(fract(g) - pos);
+  float hell = pow((h - (1.0 - anteil)) / anteil, 2.5);
+  return hell * (exp(-d * d * 1400.0) + 0.25 * exp(-d * d * 120.0));
 }
 void main() {
   vec2 uv = bildpunkt();
   float z = uZeit * uLeben;
-  vec2 bl = uBlick * 0.06;
-  vec3 dunkel = mix(NACHTVIOLETT * 1.1, NACHT, smoothstep(0.0, 1.1, length(uv)));
-  vec3 hell = mix(vec3(0.91, 0.93, 0.99), vec3(0.80, 0.85, 0.97), smoothstep(0.0, 1.2, length(uv)));
-  vec3 col = mix(dunkel, hell, uHell);
+  float R = 0.42 * (1.0 + 0.012 * sin(uZeit * 0.9) + 0.05 * uLaut + 0.03 * uTipp);
+  vec2 p = (uv - uBlick * 0.04) / R;
+  float r = length(p);
 
-  float R = 0.40 * (1.0 + 0.012 * sin(uZeit * 1.1) + 0.04 * uLaut + 0.03 * uTipp);
-  float r = length(uv);
-  vec2 dir = uv / max(r, 1e-4);
-  float wob = (rausch(vec3(dir * 1.6, z * 0.12)) - 0.5) * 0.06 + (rausch(vec3(dir * 3.5, z * 0.2 + 4.0)) - 0.5) * 0.025 * (1.0 + 2.0 * uLaut);
-  float Re = R * (1.0 + wob * uLeben);
-  float d = r - Re;
-  float innen = 1.0 - smoothstep(-0.003, 0.003, d);
-  float x = clamp(r / Re, 0.0, 1.0);
-  float nz = sqrt(max(1.0 - x * x, 0.0));
-  float fres = pow(1.0 - nz, 1.8);
+  // Gas: verwirbeltes Rauschen, das langsam treibt
+  vec3 q = vec3(p * 1.2, z * 0.025);
+  vec2 w1 = vec2(fbm(q), fbm(q + vec3(5.2, 1.3, 2.0)));
+  vec2 w2 = vec2(fbm(vec3(p * 2.0 + w1 * 1.6, z * 0.035 + 1.7)), fbm(vec3(p * 2.0 + w1 * 1.6 + 9.2, z * 0.035 + 3.1)));
+  float nebel = fbm(vec3(p * 1.7 + w2 * 1.8, z * 0.04));
+  float rr = r * (1.0 + 0.45 * (w2.x - 0.5));                 // ausgefranster, weicher Übergang
+  float form = exp(-pow(rr, 2.6) * 1.5);
+  float dichte = form * (0.35 + 0.85 * nebel);
+  float staub = smoothstep(0.58, 0.82, fbm(vec3(p * 3.4 + w1 * 2.0, z * 0.03 + 8.0))) * form;
+  float kern = exp(-r * r * 5.5);
+  float welle = 1.0 + 0.12 * uLaut * sin(r * 14.0 - uZeit * 5.0) * form;
 
-  // Kern mit Verlauf und Punktraster
-  vec2 cc = vec2(0.02, -0.03) + bl;
-  float Rc = R * (0.52 + 0.05 * uLaut + 0.03 * uTipp);
-  float rc = length(uv - cc);
-  float kernM = 1.0 - smoothstep(Rc * 0.8, Rc * 1.2, rc);
-  float gy = clamp(0.5 + (uv.y - cc.y) / (2.0 * Rc), 0.0, 1.0);
-  vec3 oben = mix(vec3(0.66, 0.55, 0.98), vec3(0.50, 0.86, 0.95), 0.5 + 0.5 * sin(z * 0.15));
-  vec3 kernF = mix(vec3(0.16, 0.38, 0.90), oben, smoothstep(0.4, 1.0, gy)) * (1.0 + 0.35 * uLaut + 0.2 * uTipp);
-  vec2 g = fract((uv - cc) / 0.0125) - 0.5;
-  float punkt = 1.0 - smoothstep(0.14, 0.24, length(g));
-  float punktM = 1.0 - smoothstep(Rc * 0.55, Rc * 1.4, rc);
+  // Farben aus dem Antinight Verlauf, nach außen violett, innen blau bis türkis, Mitte fast weiß
+  vec3 aussenF = mix(mix(BLAU, VIOLETT, 0.55 + 0.45 * (w1.x - 0.5) * 2.0), mix(VIOLETT, GRUEN, smoothstep(0.3, 0.8, w1.y)), uFarbe * 0.6);
+  vec3 innenF = mix(BLAU, TUERKIS, smoothstep(0.35, 0.85, nebel));
+  vec3 nebelF = mix(aussenF, innenF, smoothstep(0.25, 0.85, form));
+  vec3 kernF = vec3(0.84, 0.93, 1.0);
+  float hell = (1.0 + 0.45 * uLaut + 0.3 * uTipp) * welle;
+  vec3 licht = (nebelF * dichte * 0.85 + innenF * kern * 0.35 + kernF * pow(kern, 2.0) * (0.55 + 0.5 * uLaut + 0.3 * uTipp)) * (1.0 - 0.35 * staub) * hell;
 
-  // milchige Hülle mit schillernden Farben
-  float milch = fbm(vec3(uv * 3.0 + bl, z * 0.05));
-  vec3 iri = pastell((1.0 - nz) * 1.6 + milch * 0.9 + uv.x * 0.6 - uv.y * 0.4 + z * 0.03);
-  float flecken = smoothstep(0.45, 0.8, fbm(vec3(uv * 2.2 - bl * 2.0, z * 0.04 + 2.0)));
-  vec3 k = col;
-  k = mix(k, kernF, kernM * 0.85);
-  k = mix(k, vec3(1.0), punkt * punktM * 0.5 * (0.55 + 0.45 * kernM));
-  vec3 frost = mix(vec3(0.93, 0.95, 1.0), iri, 0.4);
-  k = mix(k, frost, (0.16 + 0.28 * fres + 0.12 * milch) * mix(0.75, 1.0, uHell));
-  k += iri * flecken * 0.2 * (1.0 - kernM * 0.5);
-  float randHell = exp(-pow(d / 0.006, 2.0));
-  float randFarbe = exp(-pow((d + 0.022) / 0.018, 2.0));
-  vec2 hl = vec2(-0.36, 0.46) * Re + bl * 2.0;
-  float glanz = exp(-pow(length(uv - hl) / (Re * 0.2), 2.0)) * 0.3;
-  vec3 randF = mix(vec3(1.0), vec3(0.42, 0.56, 0.95), uHell);      // auf Hell ist der Rand bläulich statt weiß
-  k += iri * randFarbe * (0.5 + 0.4 * uLaut) * mix(1.0, 0.7, uHell) + vec3(1.0) * glanz;
-  k = mix(k, randF, randHell * mix(0.55, 0.45, uHell));
-  col = mix(col, k, innen);
-  // weicher Schein außen
-  float aussen = exp(-max(d, 0.0) * mix(13.0, 16.0, uHell)) * (1.0 - innen);
-  vec3 scheinF = mix(mix(iri, vec3(0.55, 0.70, 1.0), 0.5), mix(iri, vec3(0.45, 0.62, 1.0), 0.6), uHell);
-  float scheinS = (0.24 + 0.25 * uLaut + 0.2 * uTipp) * mix(1.0, 0.55, uHell);
-  col = mix(col, col + scheinF * aussen * scheinS, 1.0 - uHell) + uHell * (scheinF - col) * aussen * scheinS * 1.4;
-  col = mix(col, randF, randHell * 0.3 * (1.0 - innen));
-  col += (h21(gl_FragCoord.xy + fract(uZeit) * 100.0) - 0.5) * 0.006;
-  gl_FragColor = vec4(uHell > 0.5 ? clamp(col, 0.0, 1.0) : begrenzen(col), 1.0);
+  float st = sterne(uv, 90.0, 0.04 + 0.10 * form) + sterne(uv + 3.7, 180.0, 0.03 + 0.08 * form) * 0.6 + sterne(uv + 9.1, 40.0, 0.015) * 1.2;
+  vec3 sternF = mix(vec3(0.78, 0.86, 1.0), vec3(1.0), 0.5);
+
+  vec3 dunkel = mix(NACHTVIOLETT * 0.7, vec3(0.012, 0.012, 0.03), smoothstep(0.0, 1.1, length(uv)));
+  vec3 hellHg = mix(vec3(0.91, 0.93, 0.99), vec3(0.81, 0.85, 0.96), smoothstep(0.0, 1.2, length(uv)));
+  vec3 col;
+  if (uHell < 0.5) {
+    col = dunkel + licht + sternF * st;
+    col += (h21(gl_FragCoord.xy + fract(uZeit) * 100.0) - 0.5) * 0.006;
+    gl_FragColor = vec4(begrenzen(col), 1.0);
+  } else {
+    // auf Hell als farbige Wolke, die Mitte leuchtet weiß
+    float a = clamp(dot(licht, vec3(0.3, 0.45, 0.25)) * 1.1, 0.0, 0.9);
+    vec3 wolke = mix(nebelF * 0.82, vec3(1.0), clamp(pow(kern, 1.5) * 1.2, 0.0, 1.0));
+    col = mix(hellHg, wolke, a) + vec3(0.25, 0.4, 0.9) * st * 0.25;
+    col += (h21(gl_FragCoord.xy + fract(uZeit) * 100.0) - 0.5) * 0.006;
+    gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+  }
 }
 </script>
 <script id="fs-stern" type="x-shader/x-fragment">
