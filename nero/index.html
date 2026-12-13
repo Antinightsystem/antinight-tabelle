@@ -540,7 +540,7 @@ function bild(jetzt) {
   // Gefühle klingen nach ein paar Sekunden ab; ohne Ansprache schläft Nero nach 2 Minuten ein
   if (jetzt > Z.gefBis) Z.gefZiel = { froh: 0, staunen: 0, traurig: 0 };
   for (const k of ['froh', 'staunen', 'traurig']) Z.gef[k] += (Z.gefZiel[k] - Z.gef[k]) * Math.min(1, dt * 5);
-  const beschaeftigt = Z.hoeren || Z.denken || (spieler && !spieler.paused) || (window.speechSynthesis && speechSynthesis.speaking);
+  const beschaeftigt = Z.hoeren || Z.denken || schlangeOffen || (spieler && !spieler.paused) || (window.speechSynthesis && speechSynthesis.speaking);
   if (beschaeftigt) Z.aktiv = jetzt;
   const schlafZiel = !beschaeftigt && jetzt - Z.aktiv > 120000 ? 1 : 0;
   Z.schlaf += (schlafZiel - Z.schlaf) * Math.min(1, dt * (schlafZiel ? 0.6 : 4));
@@ -1019,6 +1019,71 @@ async function sprich(text) {
     }
     sprichGeraet(text, e.message || String(e));
   }
+}
+// Rede in Stücken: Beim Streaming kommen die Sätze nach und nach. Nero spricht den ersten schon,
+// während die KI noch schreibt; die nächsten werden im Hintergrund erzeugt und hinten angehängt.
+function redeBeginnen() {
+  stillSein();
+  schlangeOffen = true;
+  return { nr: auftrag, texte: [], fertig: false, laeuft: false, gestartet: false, kaputt: '', rest: [] };
+}
+function redeDazu(r, text) {
+  text = (text || '').trim();
+  if (!r || r.nr !== auftrag || !text) return;
+  if (r.kaputt) r.rest.push(text); else { r.texte.push(text); redeErzeugen(r); }
+}
+function redeEnde(r) {
+  if (!r || r.nr !== auftrag) return;
+  r.fertig = true;
+  redeErzeugen(r);
+}
+async function redeErzeugen(r) {
+  if (r.laeuft) return;
+  r.laeuft = true;
+  try {
+    while (r.texte.length && !r.kaputt) {
+      let t = r.texte.shift();
+      // was sich angesammelt hat, in einem Stück erzeugen (der erste Satz bleibt kurz, damit Nero schnell anfängt)
+      while (r.gestartet && r.texte.length && (t + ' ' + r.texte[0]).length <= 160) t += ' ' + r.texte.shift();
+      let ton;
+      try { ton = await tonFuer(t); }
+      catch (e) { console.warn(e); r.kaputt = e.message || String(e); r.rest.push(t, ...r.texte.splice(0)); break; }
+      if (r.nr !== auftrag) return;
+      if (!r.gestartet) { r.gestartet = true; status('Nero spricht …'); await spieleTon(ton).catch(() => { }); }
+      else if (wartetAufTeil) { wartetAufTeil = false; await spieleTon(ton).catch(() => { }); }
+      else schlange.push(ton);
+    }
+  } finally { r.laeuft = false; }
+  if (r.nr !== auftrag || !r.fertig || r.texte.length) return;
+  if (r.kaputt) {
+    // Die freie Stimme streikt: den Rest mit der Gerätestimme sagen, sobald der letzte Ton fertig ist
+    const rest = r.rest.join(' ');
+    const weiter = () => { if (r.nr !== auftrag) return; if (!spieler.paused || schlange.length) return setTimeout(weiter, 200); schlangeOffen = false; wartetAufTeil = false; sprichGeraet(rest, r.kaputt); };
+    return weiter();
+  }
+  schlangeOffen = false;
+  if (wartetAufTeil || (r.gestartet && spieler.paused && !schlange.length)) { wartetAufTeil = false; fertigGesprochen(); }
+}
+// Aus dem, was die KI bisher geschrieben hat: sichtbarer Text und die schon vollständigen Sätze
+const GEFUEHL_RE = /\[(ruhig|froh|nachdenklich|überrascht|ueberrascht|traurig)\]\s*/gi;
+function sichtbarAus(roh) {
+  let t = roh.replace(GEFUEHL_RE, '');
+  if (/^\s*\[[^\]]*$/.test(t)) return '';                 // Gefühls-Marke noch nicht vollständig
+  const ab = t.search(/<<|AKTION/);
+  if (ab >= 0) t = t.slice(0, ab);
+  return sauberSprechen(t.replace(/<+\s*$/, ''));
+}
+function sprechbarAus(roh) {
+  // nur fertige Sätze: Satzzeichen, dahinter schon ein Leerzeichen
+  const m = (sichtbarAus(roh) + (/\s$/.test(roh) ? ' ' : '')).match(/^[\s\S]*[.!?…](?=\s)/);
+  return m ? m[0].trim() : '';
+}
+// Was nach dem schon Gesagten noch zu sagen ist
+function restNach(antwort, gesagt) {
+  if (!gesagt) return antwort;
+  if (antwort.startsWith(gesagt)) return antwort.slice(gesagt.length).trim();
+  const ende = gesagt.slice(-24), i = antwort.indexOf(ende, Math.max(0, gesagt.length - 60));
+  return (i >= 0 ? antwort.slice(i + ende.length) : antwort.slice(gesagt.length)).trim();
 }
 spieler.addEventListener('ended', () => {
   if (!spieler.src.startsWith('blob:')) return;
@@ -1505,7 +1570,35 @@ function sauberSprechen(t) {
     .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').replace(/\s+/g, ' ').trim();
 }
 
-async function denken(frage) {
+// Liest eine gestreamte Antwort (Server-Sent Events) Stück für Stück; beiTeil bekommt den bisherigen Text
+async function stromLesen(r, beiTeil, wache) {
+  const leser = r.body.getReader(), dek = new TextDecoder();
+  let puffer = '', text = '';
+  const zeile = z => {
+    z = z.trim(); if (!z.startsWith('data:')) return false;
+    const inhalt = z.slice(5).trim(); if (!inhalt || inhalt === '[DONE]') return false;
+    try { const j = JSON.parse(inhalt); const t = j.response ?? j.choices?.[0]?.delta?.content ?? ''; if (typeof t === 'string' && t) { text += t; return true; } } catch (e) { }
+    return false;
+  };
+  try {
+    for (;;) {
+      const { value, done } = await leser.read();
+      if (done) break;
+      wache();
+      puffer += dek.decode(value, { stream: true });
+      const zeilen = puffer.split('\n'); puffer = zeilen.pop();
+      let neu = false;
+      for (const z of zeilen) neu = zeile(z) || neu;
+      if (neu) try { beiTeil(text); } catch (e) { console.warn(e); }
+    }
+    if (zeile(puffer + dek.decode())) try { beiTeil(text); } catch (e) { console.warn(e); }
+  } catch (e) {
+    if (!text) throw e;          // abgerissen: was schon da ist, gilt als Antwort
+  }
+  return text;
+}
+
+async function denken(frage, beiTeil) {
   const g = GEHIRN[gehirn];
   const key = g && (g.schluessel ? merk('schluessel-' + g.schluessel) : 'ohne');
   if (!key) throw new Error('Für Antworten im ⚙ unter „Gehirn“ einen Schlüssel eintragen.');
@@ -1566,21 +1659,34 @@ async function denken(frage) {
   } else {
     const cf = gehirn === 'cloudflare';
     const url = { openai: 'https://api.openai.com/v1/chat/completions', openrouter: 'https://openrouter.ai/api/v1/chat/completions', cloudflare: merk('cf-adresse') }[gehirn];
+    // Streaming nur beim eigenen Worker (ab Version 4); ältere Worker antworten einfach am Stück
+    const stroemen = cf && typeof beiTeil === 'function';
+    const abbruch = new AbortController();
+    let uhr = 0;
+    const wache = () => { clearTimeout(uhr); uhr = setTimeout(() => abbruch.abort(), stroemen ? 25000 : 60000); };
     let r;
     try {
+      wache();
       r = await fetch(url, {
-        method: 'POST', headers: cf ? { 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-        body: JSON.stringify({ model: cf ? (klein ? '@cf/meta/llama-3.1-8b-instruct-fast' : gModell.value === 'automatisch' ? '@cf/meta/llama-3.3-70b-instruct-fp8-fast' : gModell.value) : gModell.value, messages: [{ role: 'system', content: rolle }, ...verlauf.map(v => ({ role: v.rolle === 'du' ? 'user' : 'assistant', content: v.text }))], ...(cf ? { max_tokens: 600 } : {}) }),
+        method: 'POST', signal: abbruch.signal, headers: cf ? { 'Content-Type': 'application/json' } : { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+        body: JSON.stringify({ model: cf ? (klein ? '@cf/meta/llama-3.1-8b-instruct-fast' : gModell.value === 'automatisch' ? '@cf/meta/llama-3.3-70b-instruct-fp8-fast' : gModell.value) : gModell.value, messages: [{ role: 'system', content: rolle }, ...verlauf.map(v => ({ role: v.rolle === 'du' ? 'user' : 'assistant', content: v.text }))], ...(cf ? { max_tokens: 600 } : {}), ...(stroemen ? { stream: true } : {}) }),
       });
-    } catch (e) { verlauf.pop(); throw new Error(cf ? 'Dein Cloudflare Worker antwortet nicht. Adresse im ⚙ prüfen.' : 'Keine Verbindung zum Gehirn.'); }
-    const roh = await r.text();
-    let j = null; try { j = JSON.parse(roh); } catch (e) { }
-    if (!r.ok) {
-      verlauf.pop();
-      throw new Error((cf ? 'Cloudflare: ' : 'Fehler ' + r.status + ': ') + ((j && (j.error?.message || j.message)) || roh).slice(0, 200));
+    } catch (e) { clearTimeout(uhr); verlauf.pop(); throw new Error(cf ? 'Dein Cloudflare Worker antwortet nicht. Adresse im ⚙ prüfen.' : 'Keine Verbindung zum Gehirn.'); }
+    if (stroemen && r.ok && r.body && /event-stream/i.test(r.headers.get('content-type') || '')) {
+      try { antwort = await stromLesen(r, beiTeil, wache); }
+      catch (e) { verlauf.pop(); throw new Error('Die Antwort ist unterwegs abgerissen. Bitte nochmal.'); }
+      finally { clearTimeout(uhr); }
+    } else {
+      let roh = '';
+      try { roh = await r.text(); } catch (e) { verlauf.pop(); throw new Error('Das Gehirn hat zu lange gebraucht. Bitte nochmal.'); } finally { clearTimeout(uhr); }
+      let j = null; try { j = JSON.parse(roh); } catch (e) { }
+      if (!r.ok) {
+        verlauf.pop();
+        throw new Error((cf ? 'Cloudflare: ' : 'Fehler ' + r.status + ': ') + ((j && (j.error?.message || j.message)) || roh).slice(0, 200));
+      }
+      if (!j) { verlauf.pop(); throw new Error('Unerwartete Antwort' + (cf ? ' deines Workers' : '') + ': „' + roh.slice(0, 60) + '“. ' + (cf ? 'Hat der Worker schon Version 4? Im Browser aufrufen und nachsehen.' : '')); }
+      antwort = j.choices?.[0]?.message?.content || '';
     }
-    if (!j) { verlauf.pop(); throw new Error('Unerwartete Antwort' + (cf ? ' deines Workers' : '') + ': „' + roh.slice(0, 60) + '“. ' + (cf ? 'Hat der Worker schon Version 3? Im Browser aufrufen und nachsehen.' : '')); }
-    antwort = j.choices?.[0]?.message?.content || '';
   }
   const gm = antwort.match(/\[(ruhig|froh|nachdenklich|überrascht|ueberrascht|traurig)\]/i);
   if (gm) gefuehlSetzen(gm[1], 3000 + antwort.length * 60);
@@ -1631,23 +1737,44 @@ async function fragen(frage) {
     return sprich(tschuess);
   }
   zeigeAntwort('', frage);
+  const meine = ++fragNr;
   Z.denken = true; status('Nero denkt nach …');
   const seit = performance.now();
   const zaehler = setInterval(() => { if (Z.denken) status('Nero denkt nach … ' + Math.round((performance.now() - seit) / 1000) + ' s'); }, 1000);
+  // Streaming: Text erscheint sofort, die freie Stimme spricht jeden fertigen Satz, während die KI weiterschreibt
+  const mitStimme = anbieter === 'frei';
+  let rede = null, gesagt = '', gefuehlDa = false;
+  const nrStart = auftrag;          // ändert sich, wenn inzwischen unterbrochen oder zugehört wird
+  const beiTeil = roh => {
+    if (meine !== fragNr) return;
+    if (!gefuehlDa) { const gm = roh.match(/^\s*\[(ruhig|froh|nachdenklich|überrascht|ueberrascht|traurig)\]/i); if (gm) { gefuehlDa = true; gefuehlSetzen(gm[1], 6000); } }
+    const sichtbar = sichtbarAus(roh);
+    if (sichtbar) zeigeAntwort(sichtbar, frage);
+    if (!mitStimme) return;
+    const satz = sprechbarAus(roh);
+    if (satz.length <= gesagt.length || !satz.startsWith(gesagt)) return;
+    if (!rede) { if (auftrag !== nrStart || Z.hoeren) return; rede = redeBeginnen(); Z.denken = false; }
+    redeDazu(rede, satz.slice(gesagt.length));
+    gesagt = satz;
+  };
   try {
-    const antwort = await denken(frage);
+    const antwort = await denken(frage, beiTeil);
     clearInterval(zaehler);
     Z.denken = false;
+    if (meine !== fragNr) return;                   // inzwischen kam eine neue Frage
     zeigeAntwort(antwort, frage);
     if (offeneAktion) zeigeVorschlag(offeneAktion);
     gespraechMerken();
-    await sprich(antwort);
+    if (rede) { if (rede.nr === auftrag) { redeDazu(rede, restNach(antwort, gesagt)); redeEnde(rede); } }   // unterbrochen: still bleiben
+    else if (!Z.hoeren) await sprich(antwort);
   } catch (e) {
     clearInterval(zaehler);
     Z.denken = false;
+    if (rede) redeEnde(rede);
     status(e.message || String(e));
   }
 }
+let fragNr = 0;
 window.fragen = fragen;
 
 // ---------- Zuhören ----------
