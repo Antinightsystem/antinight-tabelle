@@ -18,4 +18,6 @@ Nero als Glaskugel mit Augen und Stimme liegt im Ordner `nero/` (eine einzige Da
 
 **Adresse:** https://antinightsystem.github.io/antinight-tabelle/nero/
 
+Für Siri oder eine Station: https://antinightsystem.github.io/antinight-tabelle/nero/?gespraech (Bildschirm bleibt an, Nero hört sofort zu und danach auf das Wort „Nero“).
+
 Auch das ist nur eine Kopie ohne Daten und Schlüssel. Das Original liegt im privaten Repository unter `Gesicht/seite/index.html`.

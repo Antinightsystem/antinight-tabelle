@@ -42,6 +42,9 @@
   #antwort .knoepfe button { border: 0; border-radius: 10px; padding: 8px 16px; font: 600 14px 'Exo 2', sans-serif; cursor: pointer; }
   #antwort .knoepfe .ja { background: var(--verlauf); color: #0A0A1A; }
   #antwort .knoepfe .nein { background: rgba(160,139,255,.15); color: var(--text); }
+  #starthinweis { position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 34vh; background: rgba(10,10,26,.28); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  #starthinweis[hidden] { display: none; }
+  #starthinweis span { font: 500 18px 'Exo 2', sans-serif; color: var(--text); background: rgba(160,139,255,.16); border: 1px solid rgba(160,139,255,.45); border-radius: 999px; padding: 12px 22px; }
   #text { flex: 1; min-width: 0; background: rgba(255,255,255,.06); border: 1px solid rgba(160,139,255,.35); color: var(--text); border-radius: 14px; padding: 13px 14px; font: inherit; font-size: 16px; outline: none; }
   #text:focus { border-color: #A08BFF; }
   #sprich { border: 0; border-radius: 14px; padding: 0 20px; font: 600 16px 'Exo 2', sans-serif; color: #0A0A1A; background: var(--verlauf); cursor: pointer; }
@@ -121,6 +124,12 @@
   </div>
   <button id="wissenneu" class="klein" type="button">Wissen neu laden</button>
   <label class="haken"><input id="wachbleiben" type="checkbox"> Bildschirm anlassen (für eine Nero-Station, z. B. ein iPad auf dem Schreibtisch)</label>
+  <label class="haken"><input id="weckwort" type="checkbox"> Auf „Nero“ hören: Solange die Seite offen ist, sagst du einfach „Nero“ statt zu tippen. Das Wort erkennt ein kleines Modell nur auf diesem Gerät; erst deine Frage danach geht zum Verstehen weiter.</label>
+  <div id="weckfelder" hidden>
+    <label for="weckempf">Empfindlichkeit: <span id="weckanzeige">–</span></label>
+    <input id="weckempf" type="range" min="0" max="1" step="0.05" value="0.5">
+    <p style="margin-top:0">Springt Nero zu oft von allein an, nach links schieben; überhört er dich, nach rechts.</p>
+  </div>
   <label for="anbieter">Stimme von</label>
   <select id="anbieter">
     <option value="frei">Freie Stimme (auf dem Gerät, ohne Grenze)</option>
@@ -181,6 +190,7 @@
 </div>
 <div id="buehne"><canvas id="leinwand"></canvas><div id="fehler">Dieses Gerät kann die Kugel nicht zeichnen (WebGL fehlt).</div></div>
 <div id="status">Tippe auf das Mikrofon und sprich.</div>
+<div id="starthinweis" hidden><span>Tippen, dann hört Nero zu</span></div>
 <div id="antwort" aria-live="polite"></div>
 <div class="leiste">
   <button id="mikro" aria-label="Sprechen" title="Tippen und sprechen">
@@ -594,7 +604,7 @@ stil.value = merk('stil') || stil.value;
 function felderZeigen() {
   document.querySelectorAll('#panel .feld').forEach(f => f.classList.toggle('an', f.dataset.fuer.split(' ').includes(anbieter)));
   if (anbieter === 'geraet') return;
-  if (anbieter === 'frei') { freieLaden().then(() => status('Freie Stimme bereit. Tippe auf das Mikrofon und sprich.')).catch(e => status(e.message)); return; }
+  if (anbieter === 'frei') { freieLaden().then(() => { if (!Z.hoeren && !Z.denken && !Z.gespraech && document.querySelector('#starthinweis')?.hidden !== false) status('Freie Stimme bereit. Tippe auf das Mikrofon und sprich.'); }).catch(e => status(e.message)); return; }
   schluessel.value = merk('schluessel-' + anbieter) || '';
   let liste = KI_STIMMEN[anbieter];
   if (anbieter === 'elevenlabs') { try { liste = JSON.parse(merk('elevenlabs-stimmen') || '[]'); } catch { liste = []; } }
@@ -1463,10 +1473,12 @@ async function gedaechtnisSpeichern(daten) {
 }
 function gespraechBeenden() { Z.gespraech = false; gedaechtnisSpeichern(); }
 let grussOffen = null;
+function grussSchluessel() { const h = new Date().getHours(); return 'nero-gruss-' + heuteIso() + '-' + (h < 11 ? 'Morgen' : h < 17 ? 'Tag' : h < 22 ? 'Abend' : 'Nacht'); }
 async function begruessen() {
   if (!$('#gruessen').checked || gehirn === 'aus') return;
   const h = new Date().getHours(), tz = h < 11 ? 'Morgen' : h < 17 ? 'Tag' : h < 22 ? 'Abend' : 'Nacht';
-  const speicher = 'nero-gruss-' + heuteIso() + '-' + tz;
+  const speicher = grussSchluessel();
+  if (localStorage.getItem('nero-gruss-gesagt') === speicher) return;
   let gruss = localStorage.getItem(speicher);
   if (!gruss && merk('darflesen-' + gehirn) === '1' && ghZugang()) {
     try {
@@ -1487,6 +1499,7 @@ async function begruessen() {
 function grussSprechen(danachZuhoeren) {
   if (!grussOffen) return false;
   const g = grussOffen; grussOffen = null;
+  localStorage.setItem('nero-gruss-gesagt', grussSchluessel());     // je Tageszeit nur einmal begrüßen
   Z.gespraech = !!danachZuhoeren && $('#gespraechsmodus').checked;
   sprich(g);
   return true;
@@ -1714,6 +1727,7 @@ function zeigeAntwort(antwort, frage) {
 }
 
 function freischalten() {
+  if (typeof OHR !== 'undefined' && OHR.an) ohrKontextBereit();
   // iPhone: Abspielen nur direkt nach dem Tippen erlaubt, darum hier kurz freischalten
   if (anbieter !== 'geraet' && !spieler.src.startsWith('blob:')) { spieler.src = STILLE; spieler.play().catch(() => { }); }
 }
@@ -1799,6 +1813,7 @@ function zuhoerenStarten() {
     $('#text').value = (endgueltig + ' ' + zwischen).trim();
   };
   erkennung.onerror = e => {
+    if ((e.error === 'not-allowed' || e.error === 'service-not-allowed') && startOffen) { zuhoerenStoppen(); startHinweis(true); return; }
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
       const warGespraech = Z.gespraech; Z.gespraech = false; zuhoerenStoppen();
       status(warGespraech ? 'Dein Browser lässt Nero nicht von selbst weiterhören. Tippe für jede Antwort aufs Mikrofon.' : 'Bitte erlaube das Mikrofon für diese Seite.');
@@ -1810,7 +1825,7 @@ function zuhoerenStarten() {
     if (t) { stilleRunden = 0; fragen(t); return; }
     if (!war && !Z.gespraech) return;
     if (Z.gespraech && ++stilleRunden < 2) { setTimeout(() => { if (Z.gespraech) zuhoerenStarten(); }, 300); return; }
-    if (Z.gespraech) { gespraechBeenden(); status('Gespräch pausiert. Tippe auf das Mikrofon, wenn du weiterreden willst.'); }
+    if (Z.gespraech) { gespraechBeenden(); status(station() ? 'Gespräch pausiert. Tippe auf Nero, wenn du weiterreden willst.' : 'Gespräch pausiert. Tippe auf das Mikrofon, wenn du weiterreden willst.'); }
     else status('Ich habe nichts gehört. Tippe nochmal auf das Mikrofon.');
   };
   try { erkennung.start(); } catch (e) { Z.gespraech = false; status('Zuhören ging nicht: ' + e.message); }
@@ -1843,9 +1858,190 @@ for (const [id, k, standard] of [['gespraechsmodus', 'gespraechsmodus', '1'], ['
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') gespraechMerken(); else wachHalten(); });
 wachHalten();
 // Ein Gespräch vom letzten Mal, das noch nicht gemerkt ist, jetzt merken; dann begrüßen
+// ---------- Weckwort „Nero“: ein kleines Modell auf dem Gerät hört mit, nichts verlässt das Gerät ----------
+// Merkmale wie openWakeWord (Mel-Spektrum und Google speech_embedding, je 80 ms), darauf ein eigenes kleines Netz für „Nero“.
+const OHR = { an: false, laeuft: false, laedt: null, kontext: null, strom: null, knoten: null, roh: new Float32Array(0), uebrig: new Float32Array(0), mel: [], merk: [], beschaeftigt: false, sperreBis: 0, spitze: 0, rest: 0 };
+function ohrLaden() {
+  if (OHR.laedt) return OHR.laedt;
+  OHR.laedt = (async () => {
+    const [mel, einb, kopf] = await Promise.all(['weckwort-mel.onnx', 'weckwort-einbettung.onnx', 'weckwort-nero-1.json'].map(d => grossHolen(d, () => { })));
+    const ort = freie?.ort || await import(STIMME + 'ort.wasm.min.mjs');
+    ort.env.wasm.numThreads = 1; ort.env.wasm.wasmPaths = STIMME;
+    const k = JSON.parse(await kopf.text());
+    const f32 = b64 => new Float32Array(Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer);
+    OHR.ort = ort;
+    OHR.melS = await ort.InferenceSession.create(new Uint8Array(await mel.arrayBuffer()), { executionProviders: ['wasm'] });
+    OHR.einbS = await ort.InferenceSession.create(new Uint8Array(await einb.arrayBuffer()), { executionProviders: ['wasm'] });
+    OHR.netz = k.schichten.map(x => ({ ein: x.ein, aus: x.aus, w: f32(x.w), b: f32(x.b) }));
+    OHR.schwellen = k.schwellen;      // Schwelle je Empfindlichkeit: [streng, mittel, empfindlich]
+  })();
+  OHR.laedt.catch(() => { OHR.laedt = null; });
+  return OHR.laedt;
+}
+function ohrSchwelle() {
+  const e = +$('#weckempf').value, [streng, mittel, empf] = OHR.schwellen || [0.97, 0.9, 0.6];
+  return e <= 0.5 ? streng + (mittel - streng) * e * 2 : mittel + (empf - mittel) * (e - 0.5) * 2;
+}
+function ohrNetz(x) {
+  // kleines Netz: Schichten mit ReLU, am Ende Sigmoid
+  let a = x;
+  OHR.netz.forEach((L, i) => {
+    const o = new Float32Array(L.aus);
+    for (let j = 0; j < L.aus; j++) { let s = L.b[j]; for (let k = 0; k < L.ein; k++) s += a[k] * L.w[k * L.aus + j]; o[j] = i < OHR.netz.length - 1 ? Math.max(0, s) : s; }
+    a = o;
+  });
+  return 1 / (1 + Math.exp(-a[0]));
+}
+function ohrZuruecksetzen() { OHR.ueber = 0; OHR.uebrig = new Float32Array(0); OHR.roh = new Float32Array(480); OHR.mel = Array.from({ length: 76 }, () => new Float32Array(32).fill(1)); OHR.merk = []; OHR.rest = 0; }
+async function ohrRechnen() {
+  if (OHR.beschaeftigt) return;
+  OHR.beschaeftigt = true;
+  try {
+    const T = OHR.ort.Tensor;
+    while (OHR.roh.length >= 480 + 1280) {
+      const stueck = OHR.roh.slice(0, 1760);
+      OHR.roh = OHR.roh.slice(1280);
+      const m = (await OHR.melS.run({ input: new T('float32', stueck, [1, 1760]) })).output;
+      const n = m.dims[2];
+      for (let i = 0; i < n; i++) OHR.mel.push(m.data.slice(i * 32, i * 32 + 32).map(v => v / 10 + 2));
+      if (OHR.mel.length > 76) OHR.mel.splice(0, OHR.mel.length - 76);
+      const fenster = new Float32Array(76 * 32); OHR.mel.forEach((z, i) => fenster.set(z, i * 32));
+      const e = await OHR.einbS.run({ input_1: new T('float32', fenster, [1, 76, 32, 1]) });
+      OHR.merk.push(Float32Array.from(e[Object.keys(e)[0]].data));
+      if (OHR.merk.length > 16) OHR.merk.shift();
+      if (OHR.merk.length < 16) continue;
+      const x = new Float32Array(16 * 96); OHR.merk.forEach((z, i) => x.set(z, i * 96));
+      const wert = ohrNetz(x);
+      OHR.spitze = Math.max(OHR.spitze * 0.97, wert);
+      // zwei Stücke (160 ms) hintereinander über der Schwelle: einzelne Ausreißer wecken Nero nicht
+      OHR.ueber = wert > ohrSchwelle() ? (OHR.ueber || 0) + 1 : 0;
+      if (OHR.ueber >= 2 && performance.now() > OHR.sperreBis) { OHR.ueber = 0; weckwortGehoert(wert); break; }
+    }
+  } catch (e) { console.warn(e); }
+  OHR.beschaeftigt = false;
+}
+function ohrFuettern(block, rate) {
+  // Während Nero spricht oder zuhört: nichts auswerten (sonst weckt er sich selbst)
+  if (!OHR.laeuft || !spieler.paused || schlangeOffen || Z.hoeren || window.speechSynthesis?.speaking) { if (OHR.merk.length) ohrZuruecksetzen(); return; }
+  // auf 16 kHz bringen (Mittelwert über das Intervall, dann ganze 16-Bit-Werte wie beim Training)
+  let ein = block;
+  if (OHR.uebrig.length) { ein = new Float32Array(OHR.uebrig.length + block.length); ein.set(OHR.uebrig); ein.set(block, OHR.uebrig.length); }
+  const schritt = rate / 16000, aus = [];
+  let pos = OHR.rest;
+  while (pos + schritt <= ein.length) {
+    const a = Math.floor(pos), e = Math.max(a + 1, Math.floor(pos + schritt)); let s = 0;
+    for (let k = a; k < e; k++) s += ein[k];
+    const v = s / (e - a); aus.push((v > 1 ? 1 : v < -1 ? -1 : v || 0) * 32767); pos += schritt;
+  }
+  const ganz = Math.floor(pos); OHR.uebrig = ein.slice(ganz); OHR.rest = pos - ganz;
+  const neu = new Float32Array(OHR.roh.length + aus.length); neu.set(OHR.roh); neu.set(aus, OHR.roh.length); OHR.roh = neu;
+  ohrRechnen();
+}
+async function ohrStarten() {
+  if (!OHR.an || OHR.laeuft || OHR.startet || document.visibilityState !== 'visible') return;
+  OHR.startet = true;
+  try {
+    await ohrLaden();
+    ohrKontextBereit();
+    if (OHR.kontext.state !== 'running') await OHR.kontext.resume().catch(() => { });
+    try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch (e) { }
+    OHR.strom = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    const quelle = OHR.kontext.createMediaStreamSource(OHR.strom);
+    const sp = OHR.kontext.createScriptProcessor(4096, 1, 1);
+    sp.onaudioprocess = e => ohrFuettern(e.inputBuffer.getChannelData(0), OHR.kontext.sampleRate);
+    quelle.connect(sp); sp.connect(OHR.kontext.destination);
+    OHR.knoten = { quelle, sp };
+    ohrZuruecksetzen(); OHR.laeuft = true;
+    if (!Z.hoeren && !Z.denken) status('Sag „Nero“, wenn du etwas brauchst.');
+  } catch (e) {
+    console.warn(e);
+    const verboten = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+    status(verboten ? 'Für „Nero“ braucht die Seite das Mikrofon. Bitte erlauben (in Safari: aA → Website-Einstellungen → Mikrofon).' : 'Weckwort geht gerade nicht: ' + (e.message || e));
+    if (verboten) { OHR.an = false; $('#weckwort').checked = false; merk('weckwort', '0'); $('#weckfelder').hidden = true; }
+  }
+  OHR.startet = false;
+}
+// Den Audio-Kontext beim Tippen anlegen: ohne Tippen lassen ihn Safari und Chrome angehalten
+function ohrKontextBereit() {
+  try { if (!OHR.kontext) OHR.kontext = new (window.AudioContext || window.webkitAudioContext)(); if (OHR.kontext.state !== 'running') OHR.kontext.resume().catch(() => { }); } catch (e) { }
+}
+function ohrStoppen() {
+  OHR.laeuft = false;
+  try { OHR.knoten?.sp.disconnect(); OHR.knoten?.quelle.disconnect(); } catch (e) { }
+  OHR.strom?.getTracks().forEach(t => t.stop());
+  OHR.strom = null; OHR.knoten = null;
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }
+}
+function ohrPing() {
+  try {
+    const k = OHR.kontext, o = k.createOscillator(), g = k.createGain(), t = k.currentTime;
+    o.frequency.setValueAtTime(660, t); o.frequency.linearRampToValueAtTime(990, t + 0.12);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.18, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    o.connect(g); g.connect(k.destination); o.start(t); o.stop(t + 0.2);
+  } catch (e) { }
+}
+function weckwortGehoert(wert) {
+  OHR.sperreBis = performance.now() + 3000;
+  ohrPing();
+  ohrStoppen();                  // Mikrofon frei machen fürs Zuhören (ältere Android-Geräte erlauben nur eine Aufnahme)
+  aufwecken(); gefuehlSetzen('überrascht', 1200);
+  grussOffen = null; Z.gespraech = true; stilleRunden = 0;
+  setTimeout(zuhoerenStarten, 250);
+}
+// Wächter: Ist Nero still und kein Gespräch offen, hört das Weckwort wieder mit; sonst ist das Mikrofon frei
+setInterval(() => {
+  if (OHR.laeuft) {
+    if (!OHR.an || Z.hoeren || Z.gespraech || document.visibilityState !== 'visible') ohrStoppen();
+    else if ($('#panel').classList.contains('offen')) $('#weckanzeige').textContent = 'Wert ' + OHR.spitze.toFixed(2) + ' / Schwelle ' + ohrSchwelle().toFixed(2);
+    return;
+  }
+  const still = !Z.hoeren && !Z.denken && !Z.gespraech && spieler.paused && !schlangeOffen && !window.speechSynthesis?.speaking && $('#starthinweis').hidden;
+  if (OHR.an && still) ohrStarten();
+}, 1000);
+OHR.an = merk('weckwort') === '1';
+$('#weckwort').checked = OHR.an; $('#weckfelder').hidden = !OHR.an;
+$('#weckempf').value = merk('weckempf') ?? '0.5';
+$('#weckempf').addEventListener('input', () => merk('weckempf', $('#weckempf').value));
+$('#weckwort').addEventListener('change', () => {
+  OHR.an = $('#weckwort').checked; merk('weckwort', OHR.an ? '1' : '0'); $('#weckfelder').hidden = !OHR.an;
+  if (OHR.an) ohrKontextBereit();
+  if (OHR.an) { status('Weckwort wird geladen …'); ohrStarten(); } else { ohrStoppen(); status('Weckwort aus.'); }
+});
+
+// ---------- Station: über Siri öffnen (…/nero/?gespraech), dann frei reden ----------
+// Siri-Kurzbefehl „URL öffnen“ mit ?gespraech: Bildschirm bleibt an, Nero hört sofort zu (Gesprächsmodus).
+// Lässt der Browser Ton oder Mikrofon erst nach einem Tippen zu, zeigt Nero einen großen Hinweis: ein Tipp irgendwo genügt.
+const SIRI_START = /[?&#]gespraech\b/.test(location.search + location.hash);
+let startOffen = false;
+const station = () => SIRI_START || $('#wachbleiben').checked;
+function gespraechLos() {
+  aufwecken(); stilleRunden = 0;
+  if (grussSprechen(true)) Z.gespraech = true; else { Z.gespraech = true; zuhoerenStarten(); }
+}
+function startHinweis(an) { $('#starthinweis').hidden = !an; if (an) status('Tippe einmal, dann hört Nero zu.'); }
+$('#starthinweis').addEventListener('click', () => { startOffen = false; startHinweis(false); freischalten(); wachHalten(); gespraechLos(); });
+async function stationStarten() {
+  $('#wachbleiben').checked = true; merk('wachbleiben', '1'); wachHalten();
+  if (!OHR.an) { OHR.an = true; merk('weckwort', '1'); $('#weckwort').checked = true; $('#weckfelder').hidden = false; }
+  if (!Erkennung) { status('Dieser Browser kann nicht zuhören. Schreib Nero etwas.'); return; }
+  // Ton ohne Tippen erlaubt? Ein neuer Audio-Kontext läuft dann sofort (Safari und Chrome halten ihn sonst an)
+  let tonErlaubt = false;
+  try { const k = new (window.AudioContext || window.webkitAudioContext)(); tonErlaubt = k.state === 'running'; k.close(); } catch (e) { }
+  if (tonErlaubt) try { spieler.src = STILLE; await spieler.play(); } catch (e) { tonErlaubt = false; }
+  if (!tonErlaubt) return startHinweis(true);
+  startOffen = true;
+  gespraechLos();
+  setTimeout(() => { startOffen = false; }, 4000);
+}
+// In der Station: Antippen von Nero, während er still ist, startet das Gespräch
+buehne.addEventListener('pointerdown', () => {
+  if (!station() || Z.hoeren || Z.denken || !spieler.paused || schlangeOffen || window.speechSynthesis?.speaking || grussOffen) return;
+  setTimeout(() => { if (!Z.hoeren && !Z.denken && spieler.paused && !schlangeOffen) { freischalten(); gespraechLos(); } }, 120);
+});
 setTimeout(async () => {
   try { const alt = JSON.parse(localStorage.getItem('nero-gespraech-offen') || 'null'); if (alt && Date.now() - alt.zeit > 60000) await gedaechtnisSpeichern(alt); } catch (e) { }
-  begruessen();
+  if (SIRI_START) { await Promise.race([begruessen(), new Promise(r => setTimeout(r, 6000))]).catch(() => { }); stationStarten(); }
+  else begruessen();
 }, 1200);
 
 $('#sprich').addEventListener('click', () => { freischalten(); aufwecken(); grussOffen = null; fragen($('#text').value); });
