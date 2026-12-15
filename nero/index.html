@@ -122,13 +122,6 @@
       <label for="weiterleitung">Adresse deines Cloudflare Workers</label>
       <input id="weiterleitung" type="text" autocomplete="off" spellcheck="false" placeholder="https://nero.….workers.dev">
     </div>
-    <div id="sirifeld" hidden>
-      <label for="sirischluessel">Siri: „Hey Siri, frag Nero“</label>
-      <p style="margin-top:0">Damit nur dein Kurzbefehl deinen Worker fragen darf, braucht er einen eigenen Schlüssel. Er kommt bei Cloudflare als Geheimnis <b>NERO_SCHLUESSEL</b> hinein und in den Kurzbefehl (Anleitung im Repository unter Gesicht/weiterleitung/SIRI.md). Er bleibt nur auf diesem Gerät.</p>
-      <input id="sirischluessel" type="text" readonly autocomplete="off" spellcheck="false" placeholder="noch keiner">
-      <button id="sirineu" class="klein" type="button">Schlüssel erzeugen</button>
-      <button id="sirikopie" class="klein" type="button">Kopieren</button>
-    </div>
     <p id="githubhinweis" hidden>Cloudflare Workers AI läuft über deinen eigenen Worker (Code und Anleitung im Repository unter Gesicht/weiterleitung). Kostenlos bis 10.000 Rechen-Einheiten am Tag, ohne Schlüssel. Laut Cloudflare werden Ein- und Ausgaben nicht zum Training genutzt. „automatisch“ nimmt das erste Modell, das kostenlos verfügbar ist.</p>
     <label for="gmodell">Modell</label>
     <select id="gmodell"></select>
@@ -1574,7 +1567,6 @@ function gehirnFelder() {
   document.querySelectorAll('#panel .gfeld').forEach(f => f.classList.toggle('an', f.dataset.fuer.split(' ').includes(gehirn)));
   $('#githubhinweis').hidden = gehirn !== 'cloudflare';
   $('#weiterleitungfeld').hidden = gehirn !== 'cloudflare';
-  $('#sirifeld').hidden = gehirn !== 'cloudflare';
   $('#weiterleitung').value = merk('cf-adresse') || '';
   const g = GEHIRN[gehirn]; if (!g) return;
   $('#darflesen').checked = merk('darflesen-' + gehirn) === '1';
@@ -1672,6 +1664,7 @@ async function denken(frage, beiTeil) {
     wissenHinweis = 'Dein System lese ich erst, wenn du im ⚙ bestätigst, dass dieses Gehirn nicht mit deinen Eingaben trainiert.';
   }
   if (darf) { const erinnerung = await gedaechtnisLaden().catch(() => ''); if (erinnerung) rolle += '\n\n### Zuletzt mit Niclas besprochen (deine Erinnerung)\n' + erinnerung; }
+  rolle += '\n\nJetzt ist ' + new Date().toLocaleString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' Uhr. Fragt Niclas nach Uhrzeit oder Datum, nimm genau diese Angabe.';
   if (wissenHinweis) rolle += '\n\nHinweis für dich: Du hast gerade keinen Zugriff auf Niclas\' System (' + wissenHinweis + '). Fragt er danach, sag ihm das kurz.';
   verlauf.push({ rolle: 'du', text: frage });
   verlauf = verlauf.slice(g.mittel ? -10 : -14);
@@ -2209,20 +2202,6 @@ async function lernenAblauf() {
   }
 }
 $('#lernenstart').addEventListener('click', () => { ohrKontextBereit(); lernenAblauf(); });
-
-// ---------- Siri-Schlüssel für „Hey Siri, frag Nero“ (Worker ab Version 5) ----------
-$('#sirischluessel').value = merk('siri-schluessel') || '';
-$('#sirineu').addEventListener('click', () => {
-  if (merk('siri-schluessel') && !confirm('Neuen Schlüssel erzeugen? Dann musst du ihn bei Cloudflare und im Kurzbefehl auch austauschen.')) return;
-  const b = crypto.getRandomValues(new Uint8Array(24));
-  const k = 'nero_' + btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  merk('siri-schluessel', k); $('#sirischluessel').value = k; status('Siri-Schlüssel erzeugt. Jetzt kopieren und bei Cloudflare eintragen.');
-});
-$('#sirikopie').addEventListener('click', async () => {
-  const k = $('#sirischluessel').value; if (!k) { status('Erst einen Schlüssel erzeugen.'); return; }
-  try { await navigator.clipboard.writeText(k); status('Siri-Schlüssel kopiert.'); }
-  catch (e) { const f = $('#sirischluessel'); f.focus(); f.select(); f.setSelectionRange(0, k.length); status('Bitte markierten Schlüssel kopieren.'); }
-});
 
 // ---------- Station: über Siri öffnen (…/nero/?gespraech), dann frei reden ----------
 // Siri-Kurzbefehl „URL öffnen“ mit ?gespraech: Bildschirm bleibt an, Nero hört sofort zu (Gesprächsmodus).
