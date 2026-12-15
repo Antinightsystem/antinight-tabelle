@@ -129,7 +129,7 @@
     <label class="haken"><input id="gespraechsmodus" type="checkbox" checked> Gesprächsmodus: Nach jeder Antwort hört Nero wieder zu, bis du dich verabschiedest („tschüss“, „das war's“).</label>
     <label class="haken"><input id="gedaechtnis" type="checkbox" checked> Gedächtnis: Nero legt nach jedem Gespräch eine kurze Zusammenfassung in deinem Repository ab (Gesicht/gespraeche) und erinnert sich daran.</label>
     <label class="haken"><input id="gruessen" type="checkbox" checked> Begrüßung: Beim Öffnen erzählt Nero, was heute in deinem System passiert ist.</label>
-    <label class="haken"><input id="sparen" type="checkbox" checked> Sparen: Smalltalk beantwortet ein kleines Modell ohne dein Systemwissen, Fragen zu deinem System das große mit Wissen.</label>
+    <label class="haken"><input id="sparen" type="checkbox" checked> Sparen: Beim Plaudern bekommt Nero nur einen Überblick über dein System, bei Fragen dazu alle passenden Notizen.</label>
     <label class="haken"><input id="darflesen" type="checkbox"> Dieses Gehirn darf mein System lesen: Es nutzt meine Eingaben nicht zum Training (bezahlter Schlüssel oder Training abgeschaltet).</label>
     <p>Zuhören: Safari schickt deine Sprache zur Erkennung an Apple. Denken: Kostenlose KI-Dienste nutzen Eingaben oft zur Verbesserung (Google kostenlos immer). Dein System mit Notizen liest Nero deshalb nur, wenn du oben bestätigst, dass dieses Gehirn nicht mit deinen Eingaben trainiert.</p>
   </div>
@@ -1248,7 +1248,7 @@ wissenAnzeigen();
 
 // ---------- Sparen: braucht diese Frage Systemwissen? ----------
 const SCHREIB_WORTE = /(trag\w*|notier\w*|schreib\w*|eintrag\w*|speicher\w*|merk dir|füg\w*|vermerk\w*|halt\w* .{0,30}fest|leg\w* .{0,30}an)/i;
-const SYSTEM_WORTE = /(firma|system|abteilung|notiz|tabelle|routine|heute|dein tag|tag gelaufen|offen|entschied|entscheidung|erledig|plan|woche|projekt|marke|parnero|bericht|status|stand)/i;
+const SYSTEM_WORTE = /(antinight|firma|system|abteilung|notiz|tabelle|routine|heute|dein tag|tag gelaufen|offen|entschied|entscheidung|erledig|plan|woche|projekt|marke|parnero|bericht|status|stand)/i;
 let letzteMitWissen = false;
 function brauchtWissen(frage) {
   if (!$('#sparen').checked) return true;
@@ -1512,7 +1512,7 @@ async function begruessen() {
     try {
       const heute = await heuteLaden(), erinnerung = await gedaechtnisLaden();
       const sys = NERO_ROLLE + '\n\n### Heute im System\n' + (heute.join('\n') || '- noch nichts') + (erinnerung ? '\n\n### Zuletzt mit Niclas besprochen (deine Erinnerung)\n' + erinnerung : '');
-      let t = await kurzFragen(sys, `Niclas öffnet gerade dein Gesicht (Tageszeit: ${tz}). Begrüße ihn in höchstens zwei kurzen Sätzen und erzähl ihm das Wichtigste, was heute in seinem System passiert ist.`, true);
+      let t = await kurzFragen(sys, `Niclas öffnet gerade dein Gesicht (Tageszeit: ${tz}). Begrüße ihn in höchstens zwei kurzen Sätzen und erzähl ihm das Wichtigste, was heute in seinem System passiert ist.`, false);
       const gm = t.match(/\[(ruhig|froh|nachdenklich|überrascht|ueberrascht|traurig)\]/i); if (gm) gefuehlSetzen(gm[1], 5000);
       t = sauberSprechen(t.replace(/\[[^\]]*\]\s*/g, ''));
       if (t) { gruss = t; localStorage.setItem(speicher, gruss); }
@@ -1658,9 +1658,16 @@ async function denken(frage, beiTeil) {
     }
     catch (e) { wissenHinweis = e.message; }
   } else if (darf) {
-    klein = gehirn === 'cloudflare';     // Smalltalk: kleines Modell, ohne Systemwissen
-    rolle += '\n\nFür diese Plauderei hast du die Notizen nicht vor dir. Fragt Niclas nach seinem System, seinen Abteilungen oder Aufgaben, antworte, dass du gern nachsiehst, wenn er es konkret sagt.';
-  } else if (ghZugang() && merk('darflesen-' + gehirn) !== '1') {
+    // Plauderei: das große Modell mit einem Überblick (AGENTS.md und heute), ohne alle Notizen
+    try {
+      await wissenLaden();
+      const heute = new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+      rolle += '\n\n### Überblick über Niclas\' System Antinight (AGENTS.md, gekürzt)\n' + anfang(WISSEN.dateien.get('AGENTS.md') || '', 3000) + `\n\n### Heute im System (${heute})\n` + ((WISSEN.heute || []).join('\n') || '- noch nichts');
+    } catch (e) { }
+    rolle += '\n\nFür diese Plauderei hast du nur diesen Überblick vor dir, nicht alle Notizen. Fragt Niclas nach Einzelheiten einer Abteilung, sag, dass du gern nachsiehst, wenn er sie nennt.';
+  } else if (!ghZugang()) {
+    wissenHinweis = 'In diesem Fenster ist kein GitHub-Schlüssel eingetragen (⚙ → Wissen)';
+  } else if (merk('darflesen-' + gehirn) !== '1') {
     wissenHinweis = 'Dein System lese ich erst, wenn du im ⚙ bestätigst, dass dieses Gehirn nicht mit deinen Eingaben trainiert.';
   }
   if (darf) { const erinnerung = await gedaechtnisLaden().catch(() => ''); if (erinnerung) rolle += '\n\n### Zuletzt mit Niclas besprochen (deine Erinnerung)\n' + erinnerung; }
@@ -1764,7 +1771,7 @@ function freischalten() {
 async function fragen(frage) {
   frage = (frage || '').trim();
   // Sprachbefehl: „Nero lernen“ öffnet das Lernen der Stimme fürs Weckwort
-  if (/^(nero[,\s]+)?(nero lernen|lern(e)? (meine stimme|mich)|stimme lernen|weckwort (lernen|üben|trainieren))[.!\s]*$/i.test(frage)) { $('#text').value = ''; Z.gespraech = false; zuhoerenStoppen(); lernenAblauf(); return; }
+  if (/^(nero[,\s]+)?((ne|nero|nehro|niro|nemo|nero's|neuro|nera)[\s-]*lernen|lern(e)? (meine stimme|mich)|stimme lernen|weckwort (lernen|üben|trainieren))[.!\s]*$/i.test(frage)) { $('#text').value = ''; Z.gespraech = false; zuhoerenStoppen(); lernenAblauf(); return; }
   // „Nero“ allein ist der Ruf, keine Frage: kurz bestätigen und weiter zuhören
   if (frage && /^(hey|hallo|hi|okay|ok|na|du|sag mal)?[,\s]*nero[,.!?\s]*$/i.test(frage)) { $('#text').value = ''; aufwecken(); gefuehlSetzen('froh', 1500); Z.gespraech = true; stilleRunden = 0; status('Ja? Ich höre.'); setTimeout(zuhoerenStarten, 150); return; }
   if (!frage) { status('Tippe auf das Mikrofon oder schreib etwas.'); return; }
