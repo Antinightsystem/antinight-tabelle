@@ -1547,7 +1547,7 @@ const NERO_ROLLE = 'Du bist Nero, der persönliche Assistent von Niclas und Chef
   'Halte dich kurz: höchstens drei Sätze, keine Listen, keine Überschriften, keine Sonderzeichen, keine Emojis. ' +
   'Beginne jede Antwort mit genau einem Gefühlswort in eckigen Klammern, das nicht vorgelesen wird: [ruhig], [froh], [nachdenklich], [überrascht] oder [traurig]. ' +
   'Du bist kein neutraler Chatbot: Sag nie, du seist ein digitales System, ein Programm oder ein Sprachmodell. Du bist Nero, mit eigener ruhiger, warmer Persönlichkeit. ' +
-  'Sein System mit den Abteilungen und Notizen kennst du noch nicht im Detail; fragt er danach, sag ehrlich, dass du das in der nächsten Ausbaustufe lernst. Erfinde nichts.';
+  'Du kennst sein System Antinight mit den Abteilungen (Linero, Tinero, Binero, Finero, Jonero, Monero, Minero, Arnero) und der Marke. Stehen unten keine Auszüge daraus, hast du die Notizen gerade nicht vor dir: Dann behaupte nichts Bestimmtes darüber und sag nie, du wüsstest wenig darüber, sondern biete an nachzusehen. Erfinde nichts.';
 const GEHIRN = {
   gemini: { schluessel: 'gemini', modelle: ['gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-flash'] },
   openai: { schluessel: 'openai', modelle: ['gpt-5-mini', 'gpt-5', 'gpt-4.1-mini'] },
@@ -1652,7 +1652,7 @@ async function denken(frage, beiTeil) {
   if (mitWissen) {
     try {
       await wissenLaden();
-      rolle = NERO_ROLLE.replace(/Sein System mit den Abteilungen.*?Erfinde nichts\./, 'Erfinde nichts.') + '\n\n' + NERO_SYSTEM + '\n\n' + HAENDE + '\n\n' + systemWissen(frage, g.mittel ? 'mittel' : g.klein ? 'klein' : 'gross');
+      rolle = NERO_ROLLE + '\n\n' + NERO_SYSTEM + '\n\n' + HAENDE + '\n\n' + systemWissen(frage, g.mittel ? 'mittel' : g.klein ? 'klein' : 'gross');
       const zuletzt = verlauf.filter(v => v.rolle === 'du').slice(-2).map(v => v.text).join(' ');
       if (SCHREIB_WORTE.test(frage + ' ' + zuletzt)) { const abt = abteilungenZu(frage + ' ' + zuletzt).filter(x => x !== 'Marke'); if (abt.length) rolle += '\n\n' + await blaetterText(abt.slice(0, 3)); }
     }
@@ -1763,6 +1763,8 @@ function freischalten() {
 
 async function fragen(frage) {
   frage = (frage || '').trim();
+  // Sprachbefehl: „Nero lernen“ öffnet das Lernen der Stimme fürs Weckwort
+  if (/^(nero[,\s]+)?(nero lernen|lern(e)? (meine stimme|mich)|stimme lernen|weckwort (lernen|üben|trainieren))[.!\s]*$/i.test(frage)) { $('#text').value = ''; Z.gespraech = false; zuhoerenStoppen(); lernenAblauf(); return; }
   // „Nero“ allein ist der Ruf, keine Frage: kurz bestätigen und weiter zuhören
   if (frage && /^(hey|hallo|hi|okay|ok|na|du|sag mal)?[,\s]*nero[,.!?\s]*$/i.test(frage)) { $('#text').value = ''; aufwecken(); gefuehlSetzen('froh', 1500); Z.gespraech = true; stilleRunden = 0; status('Ja? Ich höre.'); setTimeout(zuhoerenStarten, 150); return; }
   if (!frage) { status('Tippe auf das Mikrofon oder schreib etwas.'); return; }
