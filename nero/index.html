@@ -1837,14 +1837,15 @@ function zuhoerenStarten() {
   erkennung.interimResults = true;
   erkennung.continuous = false;
   let endgueltig = '';
-  erkennung.onstart = () => { Z.hoeren = true; mikro.classList.add('an'); status(Z.gespraech ? 'Nero hört zu … (zum Beenden „tschüss“ sagen)' : 'Nero hört zu …'); };
+  erkennung.onstart = () => { erkennungFrei = true; Z.hoeren = true; mikro.classList.add('an'); status(Z.gespraech ? 'Nero hört zu … (zum Beenden „tschüss“ sagen)' : 'Nero hört zu …'); };
   erkennung.onresult = e => {
     let zwischen = '';
     for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) endgueltig += t; else zwischen += t; }
     $('#text').value = (endgueltig + ' ' + zwischen).trim();
   };
   erkennung.onerror = e => {
-    if ((e.error === 'not-allowed' || e.error === 'service-not-allowed') && startOffen) { zuhoerenStoppen(); startHinweis(true); return; }
+    // Ohne vorheriges Tippen lässt Safari nicht zuhören: einmal antippen lassen, danach geht es von selbst
+    if ((e.error === 'not-allowed' || e.error === 'service-not-allowed') && (startOffen || !erkennungFrei)) { zuhoerenStoppen(); startHinweis(true); return; }
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
       const warGespraech = Z.gespraech; Z.gespraech = false; zuhoerenStoppen();
       status(warGespraech ? 'Dein Browser lässt Nero nicht von selbst weiterhören. Tippe für jede Antwort aufs Mikrofon.' : 'Bitte erlaube das Mikrofon für diese Seite.');
@@ -1872,10 +1873,24 @@ function unterbrechen() {
   return true;
 }
 window.unterbrechen = unterbrechen;
+// Safari lässt das Zuhören nur nach einem Tippen beginnen; einmal je Seite reicht, danach hört Nero auch von selbst wieder zu.
+// Wenn Nero erst spricht (Begrüßung), wird die Erkennung beim Tippen kurz gestartet und gleich wieder beendet.
+let erkennungFrei = false;
+function erkennungFreischalten(danach) {
+  if (!Erkennung || erkennungFrei) { danach(); return; }
+  let fertig = false;
+  const weiter = () => { if (fertig) return; fertig = true; try { probe.abort(); } catch (e) { } setTimeout(danach, 200); };
+  const probe = new Erkennung();
+  probe.lang = 'de-DE';
+  probe.onstart = () => { erkennungFrei = true; setTimeout(weiter, 60); };
+  probe.onerror = weiter; probe.onend = weiter;
+  try { probe.start(); } catch (e) { weiter(); }
+  setTimeout(weiter, 4000);
+}
 mikro.addEventListener('click', () => {
   freischalten(); aufwecken();
   if (Z.hoeren) { const warGespraech = Z.gespraech; Z.gespraech = false; zuhoerenStoppen(); status('Zuhören beendet.'); if (warGespraech) gedaechtnisSpeichern(); return; }
-  if (grussSprechen(true)) return;                     // erst begrüßen, dann zuhören
+  if (grussOffen) { erkennungFreischalten(() => grussSprechen(true)); return; }      // erst begrüßen, dann zuhören
   Z.gespraech = $('#gespraechsmodus').checked;
   stilleRunden = 0;
   zuhoerenStarten();
@@ -2213,7 +2228,8 @@ let startOffen = false;
 const station = () => SIRI_START || $('#wachbleiben').checked;
 function gespraechLos() {
   aufwecken(); stilleRunden = 0;
-  if (grussSprechen(true)) Z.gespraech = true; else { Z.gespraech = true; zuhoerenStarten(); }
+  if (grussOffen) erkennungFreischalten(() => { grussSprechen(true); Z.gespraech = true; });
+  else { Z.gespraech = true; zuhoerenStarten(); }
 }
 function startHinweis(an) { $('#starthinweis').hidden = !an; if (an) status('Tippe einmal, dann hört Nero zu.'); }
 $('#starthinweis').addEventListener('click', () => { startOffen = false; startHinweis(false); freischalten(); wachHalten(); gespraechLos(); });
