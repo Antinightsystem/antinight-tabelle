@@ -42,6 +42,20 @@
   #antwort .knoepfe button { border: 0; border-radius: 10px; padding: 8px 16px; font: 600 14px 'Exo 2', sans-serif; cursor: pointer; }
   #antwort .knoepfe .ja { background: var(--verlauf); color: #0A0A1A; }
   #antwort .knoepfe .nein { background: rgba(160,139,255,.15); color: var(--text); }
+  #lernen { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(10,10,26,.93); }
+  #lernen[hidden] { display: none; }
+  #lernen .kasten { width: 100%; max-width: 460px; text-align: center; color: var(--text); font-family: 'Exo 2', sans-serif; }
+  #lernen h3 { font: 600 15px 'Orbitron', sans-serif; letter-spacing: .08em; color: var(--leise); margin: 0 0 18px; }
+  #lernzahl { font: 14px 'Share Tech Mono', monospace; color: var(--leise); min-height: 18px; }
+  #lernwort { font-size: 30px; font-weight: 600; margin: 14px 0 6px; min-height: 40px; line-height: 1.25; }
+  #lernwort.text { font-size: 18px; font-weight: 400; line-height: 1.5; text-align: left; }
+  #lernhinweis { font-size: 15px; color: var(--leise); min-height: 22px; margin-bottom: 18px; }
+  #lernpegel { height: 6px; border-radius: 3px; background: rgba(160,139,255,.15); overflow: hidden; margin: 0 auto 22px; max-width: 320px; }
+  #lernpegel i { display: block; height: 100%; width: 0; background: var(--verlauf); transition: width .08s; }
+  #lernen .knoepfe { display: flex; gap: 10px; justify-content: center; }
+  #lernen button { border: 0; border-radius: 10px; padding: 10px 18px; font: 600 15px 'Exo 2', sans-serif; cursor: pointer; background: var(--verlauf); color: #0A0A1A; }
+  #lernen button.nein { background: rgba(160,139,255,.15); color: var(--text); }
+  #lernen button[hidden] { display: none; }
   #starthinweis { position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 34vh; background: rgba(10,10,26,.28); cursor: pointer; -webkit-tap-highlight-color: transparent; }
   #starthinweis[hidden] { display: none; }
   #starthinweis span { font: 500 18px 'Exo 2', sans-serif; color: var(--text); background: rgba(160,139,255,.16); border: 1px solid rgba(160,139,255,.45); border-radius: 999px; padding: 12px 22px; }
@@ -129,6 +143,7 @@
     <label for="weckempf">Empfindlichkeit: <span id="weckanzeige">–</span></label>
     <input id="weckempf" type="range" min="0" max="1" step="0.05" value="0.5">
     <p style="margin-top:0">Springt Nero zu oft von allein an, nach links schieben; überhört er dich, nach rechts.</p>
+    <button id="lernenstart" class="klein" type="button">Nero lernen (2 Minuten mit deiner Stimme)</button>
   </div>
   <label for="anbieter">Stimme von</label>
   <select id="anbieter">
@@ -191,6 +206,14 @@
 <div id="buehne"><canvas id="leinwand"></canvas><div id="fehler">Dieses Gerät kann die Kugel nicht zeichnen (WebGL fehlt).</div></div>
 <div id="status">Tippe auf das Mikrofon und sprich.</div>
 <div id="starthinweis" hidden><span>Tippen, dann hört Nero zu</span></div>
+<div id="lernen" hidden><div class="kasten">
+  <h3>NERO LERNEN</h3>
+  <div id="lernzahl"></div>
+  <div id="lernwort"></div>
+  <div id="lernhinweis"></div>
+  <div id="lernpegel"><i></i></div>
+  <div class="knoepfe"><button id="lernlos" type="button">Los geht's</button><button id="lernstopp" class="nein" type="button">Abbrechen</button></div>
+</div></div>
 <div id="antwort" aria-live="polite"></div>
 <div class="leiste">
   <button id="mikro" aria-label="Sprechen" title="Tippen und sprechen">
@@ -1860,7 +1883,7 @@ wachHalten();
 // Ein Gespräch vom letzten Mal, das noch nicht gemerkt ist, jetzt merken; dann begrüßen
 // ---------- Weckwort „Nero“: ein kleines Modell auf dem Gerät hört mit, nichts verlässt das Gerät ----------
 // Merkmale wie openWakeWord (Mel-Spektrum und Google speech_embedding, je 80 ms), darauf ein eigenes kleines Netz für „Nero“.
-const OHR = { an: false, laeuft: false, laedt: null, kontext: null, strom: null, knoten: null, roh: new Float32Array(0), uebrig: new Float32Array(0), mel: [], merk: [], beschaeftigt: false, sperreBis: 0, spitze: 0, rest: 0 };
+const OHR = { an: false, laeuft: false, laedt: null, kontext: null, strom: null, knoten: null, roh: new Float32Array(0), ab: { uebrig: new Float32Array(0), rest: 0 }, mel: [], merk: [], beschaeftigt: false, sperreBis: 0, spitze: 0, rest: 0 };
 function ohrLaden() {
   if (OHR.laedt) return OHR.laedt;
   OHR.laedt = (async () => {
@@ -1892,7 +1915,21 @@ function ohrNetz(x) {
   });
   return 1 / (1 + Math.exp(-a[0]));
 }
-function ohrZuruecksetzen() { OHR.ueber = 0; OHR.uebrig = new Float32Array(0); OHR.roh = new Float32Array(480); OHR.mel = Array.from({ length: 76 }, () => new Float32Array(32).fill(1)); OHR.merk = []; OHR.rest = 0; }
+// Mikrofon auf 16 kHz bringen (Mittelwert über das Intervall); der Zustand trägt Reste ins nächste Stück
+function auf16k(z, block, rate) {
+  let ein = block;
+  if (z.uebrig.length) { ein = new Float32Array(z.uebrig.length + block.length); ein.set(z.uebrig); ein.set(block, z.uebrig.length); }
+  const schritt = rate / 16000, aus = new Float32Array(Math.ceil(ein.length / schritt) + 1);
+  let pos = z.rest, n = 0;
+  while (pos + schritt <= ein.length) {
+    const a = Math.floor(pos), e = Math.max(a + 1, Math.floor(pos + schritt)); let s = 0;
+    for (let k = a; k < e; k++) s += ein[k];
+    const v = s / (e - a); aus[n++] = v > 1 ? 1 : v < -1 ? -1 : v || 0; pos += schritt;
+  }
+  const ganz = Math.floor(pos); z.uebrig = ein.slice(ganz); z.rest = pos - ganz;
+  return aus.subarray(0, n);
+}
+function ohrZuruecksetzen() { OHR.ueber = 0; OHR.ab = { uebrig: new Float32Array(0), rest: 0 }; OHR.roh = new Float32Array(480); OHR.mel = Array.from({ length: 76 }, () => new Float32Array(32).fill(1)); OHR.merk = []; OHR.rest = 0; }
 async function ohrRechnen() {
   if (OHR.beschaeftigt) return;
   OHR.beschaeftigt = true;
@@ -1923,18 +1960,11 @@ async function ohrRechnen() {
 function ohrFuettern(block, rate) {
   // Während Nero spricht oder zuhört: nichts auswerten (sonst weckt er sich selbst)
   if (!OHR.laeuft || !spieler.paused || schlangeOffen || Z.hoeren || window.speechSynthesis?.speaking) { if (OHR.merk.length) ohrZuruecksetzen(); return; }
-  // auf 16 kHz bringen (Mittelwert über das Intervall, dann ganze 16-Bit-Werte wie beim Training)
-  let ein = block;
-  if (OHR.uebrig.length) { ein = new Float32Array(OHR.uebrig.length + block.length); ein.set(OHR.uebrig); ein.set(block, OHR.uebrig.length); }
-  const schritt = rate / 16000, aus = [];
-  let pos = OHR.rest;
-  while (pos + schritt <= ein.length) {
-    const a = Math.floor(pos), e = Math.max(a + 1, Math.floor(pos + schritt)); let s = 0;
-    for (let k = a; k < e; k++) s += ein[k];
-    const v = s / (e - a); aus.push((v > 1 ? 1 : v < -1 ? -1 : v || 0) * 32767); pos += schritt;
-  }
-  const ganz = Math.floor(pos); OHR.uebrig = ein.slice(ganz); OHR.rest = pos - ganz;
-  const neu = new Float32Array(OHR.roh.length + aus.length); neu.set(OHR.roh); neu.set(aus, OHR.roh.length); OHR.roh = neu;
+  // auf 16 kHz bringen, dann in 16-Bit-Werte wie beim Training
+  const aus = auf16k(OHR.ab, block, rate);
+  const neu = new Float32Array(OHR.roh.length + aus.length); neu.set(OHR.roh);
+  for (let i = 0; i < aus.length; i++) neu[OHR.roh.length + i] = aus[i] * 32767;
+  OHR.roh = neu;
   ohrRechnen();
 }
 async function ohrStarten() {
@@ -1991,11 +2021,11 @@ function weckwortGehoert(wert) {
 // Wächter: Ist Nero still und kein Gespräch offen, hört das Weckwort wieder mit; sonst ist das Mikrofon frei
 setInterval(() => {
   if (OHR.laeuft) {
-    if (!OHR.an || Z.hoeren || Z.gespraech || document.visibilityState !== 'visible') ohrStoppen();
+    if (!OHR.an || LERN.aktiv || Z.hoeren || Z.gespraech || document.visibilityState !== 'visible') ohrStoppen();
     else if ($('#panel').classList.contains('offen')) $('#weckanzeige').textContent = 'Wert ' + OHR.spitze.toFixed(2) + ' / Schwelle ' + ohrSchwelle().toFixed(2);
     return;
   }
-  const still = !Z.hoeren && !Z.denken && !Z.gespraech && spieler.paused && !schlangeOffen && !window.speechSynthesis?.speaking && $('#starthinweis').hidden;
+  const still = !LERN.aktiv && !Z.hoeren && !Z.denken && !Z.gespraech && spieler.paused && !schlangeOffen && !window.speechSynthesis?.speaking && $('#starthinweis').hidden;
   if (OHR.an && still) ohrStarten();
 }, 1000);
 OHR.an = merk('weckwort') === '1';
@@ -2007,6 +2037,165 @@ $('#weckwort').addEventListener('change', () => {
   if (OHR.an) ohrKontextBereit();
   if (OHR.an) { status('Weckwort wird geladen …'); ohrStarten(); } else { ohrStoppen(); status('Weckwort aus.'); }
 });
+
+// ---------- Nero lernen: deine Stimme fürs Weckwort ----------
+// Du sagst 20-mal „Nero“ und liest einen kurzen Text vor. Auf dem Gerät wird daraus gleich die Merkmal-Folge
+// (je 80 ms 96 Zahlen) berechnet; nur diese Zahlen kommen nach deinem Ja ins Repository, kein Ton.
+const LERN_WORTE = [
+  ['Nero', 'ganz normal'], ['Nero', 'normal'], ['Hey Nero', ''], ['Nero', 'etwas leiser'], ['Nero', 'etwas lauter'],
+  ['Nero?', 'fragend'], ['Hallo Nero', ''], ['Nero', 'schnell'], ['Nero', 'langsam'], ['Nero', 'normal'],
+  ['Okay Nero', ''], ['Nero', 'einen Schritt weiter weg'], ['Nero!', 'rufend'], ['Nero', 'normal'], ['Hey Nero', 'leise'],
+  ['Nero', 'gelangweilt'], ['Nero', 'freundlich'], ['Nero', 'aus zwei Metern'], ['Nero', 'normal'], ['Nero', 'zum Schluss']];
+const LERN_TEXT = 'Heute frage ich Finero nach meinen Ausgaben und Tinero nach meinem Kalender. Binero kümmert sich um Schlaf und Training, Linero um die Wohnung. Monero plant die nächste Fahrt, Jonero schaut nach dem Job, Minero nach der Stimmung und Arnero nach neuen Ideen. Parnero macht den Podcast, Bunero die Marke. Der Nebel liegt über dem Feld, und im Kino läuft ein neuer Film. Ich brauche noch neun Euro für die Fähre. Nora und Leo kommen morgen zum Essen.';
+const LERN = { aktiv: false, abbruch: false, strom: null, knoten: null, ab: null, teile: [], laenge: 0, pegel: 0, knopf: null };
+const pause_ = ms => new Promise(r => setTimeout(r, ms));
+function lernZeigen(zahl, wort, hinweis, los, stopp, alsText) {
+  $('#lernzahl').textContent = zahl || ''; $('#lernwort').textContent = wort || ''; $('#lernwort').classList.toggle('text', !!alsText);
+  $('#lernhinweis').textContent = hinweis || '';
+  $('#lernlos').hidden = !los; if (los) $('#lernlos').textContent = los;
+  $('#lernstopp').textContent = stopp || 'Abbrechen';
+}
+function lernKnopf() { return new Promise(r => { LERN.knopf = r; }); }
+$('#lernlos').addEventListener('click', () => { ohrKontextBereit(); const r = LERN.knopf; LERN.knopf = null; r && r('los'); });
+$('#lernstopp').addEventListener('click', () => { LERN.abbruch = true; const r = LERN.knopf; LERN.knopf = null; r && r('stopp'); });
+function lernAudio(von, bis) {
+  const aus = new Float32Array(Math.max(0, bis - von)); let pos = 0;
+  for (const t of LERN.teile) { const a = Math.max(von, pos), e = Math.min(bis, pos + t.length); if (e > a) aus.set(t.subarray(a - pos, e - pos), a - von); pos += t.length; if (pos >= bis) break; }
+  return aus;
+}
+async function lernMikro() {
+  await ohrLaden();
+  ohrKontextBereit();
+  if (OHR.kontext.state !== 'running') await OHR.kontext.resume().catch(() => { });
+  try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch (e) { }
+  LERN.strom = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+  const quelle = OHR.kontext.createMediaStreamSource(LERN.strom), sp = OHR.kontext.createScriptProcessor(4096, 1, 1);
+  LERN.ab = { uebrig: new Float32Array(0), rest: 0 }; LERN.teile = []; LERN.laenge = 0;
+  sp.onaudioprocess = e => {
+    const a = auf16k(LERN.ab, e.inputBuffer.getChannelData(0), OHR.kontext.sampleRate);
+    LERN.teile.push(a); LERN.laenge += a.length;
+    let q = 0; for (let i = 0; i < a.length; i++) q += a[i] * a[i];
+    LERN.pegel = Math.sqrt(q / Math.max(1, a.length));
+    $('#lernpegel i').style.width = Math.min(100, Math.round(LERN.pegel * 900)) + '%';
+  };
+  quelle.connect(sp); sp.connect(OHR.kontext.destination);
+  LERN.knoten = { quelle, sp };
+}
+function lernMikroAus() {
+  try { LERN.knoten?.sp.disconnect(); LERN.knoten?.quelle.disconnect(); } catch (e) { }
+  LERN.strom?.getTracks().forEach(t => t.stop()); LERN.strom = null; LERN.knoten = null;
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }
+  $('#lernpegel i').style.width = '0';
+}
+// Wo im Stück gesprochen wurde (Lautstärke je 10 ms gegen das Grundrauschen)
+function sprachstelle(a) {
+  const n = Math.floor(a.length / 160); if (n < 20) return null;
+  const e = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let q = 0; for (let k = 0; k < 160; k++) q += a[i * 160 + k] ** 2; e[i] = Math.sqrt(q / 160); }
+  const sortiert = Float32Array.from(e).sort(), boden = Math.max(sortiert[Math.floor(n * 0.2)], 1e-5), spitze = sortiert[n - 1];
+  if (spitze < Math.max(boden * 6, 0.008)) return null;
+  const schwelle = Math.max(boden * 3, spitze * 0.12);
+  let anf = -1, end = -1;
+  for (let i = 0; i < n; i++) if (e[i] > schwelle) { if (anf < 0) anf = i; end = i; }
+  const dauer = (end - anf + 1) / 100;
+  if (dauer < 0.15 || dauer > 2.4) return null;
+  return { anfang: anf * 160, ende: (end + 1) * 160, randnah: end >= n - 12 };
+}
+// Merkmale wie beim Training: Mel-Spektrum über das ganze Stück, dann alle 8 Schritte eine Einbettung
+async function einbettungen(a) {
+  const T = OHR.ort.Tensor, x = new Float32Array(a.length);
+  for (let i = 0; i < a.length; i++) x[i] = Math.trunc(Math.max(-1, Math.min(1, a[i])) * 32767);
+  const m = (await OHR.melS.run({ input: new T('float32', x, [1, x.length]) })).output, n = m.dims[2];
+  const mel = new Float32Array(n * 32); for (let i = 0; i < n * 32; i++) mel[i] = m.data[i] / 10 + 2;
+  const fenster = []; for (let i = 0; i + 76 <= n; i += 8) fenster.push(i);
+  const aus = [];
+  for (let b = 0; b < fenster.length; b += 64) {
+    const teil = fenster.slice(b, b + 64), ein = new Float32Array(teil.length * 76 * 32);
+    teil.forEach((i, j) => ein.set(mel.subarray(i * 32, (i + 76) * 32), j * 76 * 32));
+    const r = await OHR.einbS.run({ input_1: new T('float32', ein, [teil.length, 76, 32, 1]) }), d = r[Object.keys(r)[0]].data;
+    teil.forEach((_, j) => aus.push(Float32Array.from(d.subarray(j * 96, j * 96 + 96))));
+  }
+  return aus;
+}
+const f32b64 = liste => { const f = new Float32Array(liste.length * 96); liste.forEach((v, i) => f.set(v, i * 96)); const b = new Uint8Array(f.buffer); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
+const fensterWert = (folge, ende) => { const x = new Float32Array(16 * 96); for (let i = 0; i < 16; i++) x.set(folge[ende - 16 + i], i * 96); return ohrNetz(x); };
+async function lernenAblauf() {
+  if (LERN.aktiv) return;
+  if (!navigator.mediaDevices?.getUserMedia) { status('Dieser Browser gibt das Mikrofon nicht frei.'); return; }
+  LERN.aktiv = true; LERN.abbruch = false;
+  $('#panel').classList.remove('offen'); stillSein(); zuhoerenStoppen(); Z.gespraech = false; ohrStoppen();
+  $('#lernen').hidden = false;
+  const fertig = text => { lernMikroAus(); LERN.aktiv = false; $('#lernen').hidden = true; if (text) status(text); };
+  try {
+    lernZeigen('', 'Nero lernt deine Stimme', 'Gleich erscheint 20-mal ein Wort. Sag es jeweils einmal, so wie es dasteht. Danach liest du einen kurzen Text vor. Dauert etwa 2 Minuten. Am besten dort, wo Nero später steht.', 'Los geht\'s');
+    if (await lernKnopf() !== 'los') return fertig('Nero lernen abgebrochen.');
+    lernZeigen('', 'Einen Moment …', 'Mikrofon und Merkmale werden geladen.', null);
+    await lernMikro();
+    await pause_(800);
+    // 1. Zwanzigmal „Nero“
+    const nehmen = [];
+    for (let i = 0; i < LERN_WORTE.length && !LERN.abbruch; i++) {
+      const [wort, hinweis] = LERN_WORTE[i];
+      let stelle = null;
+      for (let versuch = 0; versuch < 3 && !stelle && !LERN.abbruch; versuch++) {
+        lernZeigen((i + 1) + ' von ' + LERN_WORTE.length, 'Sag: „' + wort + '“', versuch ? 'Ich habe nichts gehört. Bitte nochmal.' : hinweis, null);
+        const von = LERN.laenge;
+        await pause_(2600);
+        let bis = LERN.laenge; stelle = sprachstelle(lernAudio(von, bis));
+        if (stelle && stelle.randnah) { await pause_(700); bis = LERN.laenge; stelle = sprachstelle(lernAudio(von, bis)); }
+        if (stelle) { nehmen.push({ wort, hinweis, ende: von + stelle.ende }); lernZeigen((i + 1) + ' von ' + LERN_WORTE.length, '✓', '', null); await pause_(450); }
+      }
+    }
+    if (LERN.abbruch) return fertig('Nero lernen abgebrochen.');
+    // 2. Vorlesen (Abteilungsnamen klingen ähnlich, sollen Nero aber nicht wecken), dann kurz still
+    lernZeigen('Fast geschafft', LERN_TEXT, 'Lies den Text bitte laut vor, ganz normal.', 'Fertig gelesen', null, true);
+    const leseVon = LERN.laenge;
+    const gelesen = await Promise.race([lernKnopf(), pause_(90000).then(() => 'los')]);
+    if (gelesen !== 'los' || LERN.abbruch) return fertig('Nero lernen abgebrochen.');
+    const leseBis = LERN.laenge;
+    for (let s = 6; s > 0 && !LERN.abbruch; s--) { lernZeigen('Letzter Schritt', 'Jetzt kurz still sein', s + ' …', null); await pause_(1000); }
+    const stillVon = leseBis + 8000, stillBis = LERN.laenge;
+    await pause_(500);
+    lernMikroAus();
+    if (LERN.abbruch) return fertig('Nero lernen abgebrochen.');
+    // 3. Rechnen und prüfen, wie gut das jetzige Modell dich schon erkennt
+    lernZeigen('', 'Ich rechne …', 'Das dauert ein paar Sekunden.', null);
+    const schwelle = ohrSchwelle(), positiv = [];
+    let erkannt = 0;
+    for (const n of nehmen) {
+      const folge = await einbettungen(lernAudio(n.ende + 6400 - 38400, n.ende + 6400));       // 2,4 s, Wortende 0,4 s vor Schluss
+      if (folge.length < 21) continue;
+      const werte = [0, 1, 2, 3, 4, 5].map(k => fensterWert(folge, folge.length - k));
+      if (werte.some((w, k) => k && w > schwelle && werte[k - 1] > schwelle)) erkannt++;
+      positiv.push({ wort: n.wort, hinweis: n.hinweis, nach: 0.4, e: f32b64(folge), werte: werte.map(w => +w.toFixed(3)) });
+    }
+    const negativ = [], fehl = [];
+    for (const [art, von, bis] of [['vorlesen', leseVon, leseBis], ['still', stillVon, stillBis]]) {
+      if (bis - von < 32000) continue;
+      const folge = await einbettungen(lernAudio(von, bis));
+      let alarme = 0, ueber = 0, sperre = -99;
+      for (let k = 16; k <= folge.length; k++) { ueber = fensterWert(folge, k) > schwelle ? ueber + 1 : 0; if (ueber >= 2 && k - sperre > 25) { alarme++; sperre = k; } }
+      fehl.push(art + ' ' + alarme); negativ.push({ art, sekunden: +((bis - von) / 16000).toFixed(1), alarme, e: f32b64(folge) });
+    }
+    const alarmeLesen = negativ.find(n => n.art === 'vorlesen')?.alarme ?? 0;
+    lernZeigen('Ergebnis', erkannt + ' von ' + positiv.length + ' erkannt',
+      'So gut erkennt dich das jetzige Modell schon. Beim Vorlesen wäre Nero ' + alarmeLesen + '-mal fälschlich aufgewacht. Speichern? Dann kommen nur die Zahlen (kein Ton) in dein Repository, und ich trainiere damit nach.', 'Speichern', 'Verwerfen');
+    if (await lernKnopf() !== 'los') return fertig('Nichts gespeichert.');
+    if (!ghZugang()) return fertig('Zum Speichern braucht Nero den GitHub-Schlüssel (⚙ → Wissen).');
+    lernZeigen('', 'Speichere …', '', null);
+    const jetzt = new Date(), zwei = x => String(x).padStart(2, '0');
+    const geraet = /iPhone/.test(navigator.userAgent) ? 'iphone' : /iPad|Macintosh.*Mobile/.test(navigator.userAgent) ? 'ipad' : /Android/.test(navigator.userAgent) ? 'android' : 'computer';
+    const name = `${heuteIso()}-${zwei(jetzt.getHours())}${zwei(jetzt.getMinutes())}-${geraet}.json`;
+    const daten = { art: 'Nero lernen', datum: jetzt.toISOString(), geraet, modell: 'weckwort-nero-1', schwelle: +schwelle.toFixed(3), merkmale: 'je Zeile 96 Zahlen (float32, base64), alle 80 ms', pruefung: { erkannt, von: positiv.length, fehlalarme: fehl.join(', ') }, positiv, negativ };
+    await ghSchreiben('Gesicht/weckwort/stimme-niclas/' + name, () => alsJson(daten), 'Nero: Stimme fürs Weckwort gelernt (' + erkannt + '/' + positiv.length + ')');
+    fertig('Gespeichert: ' + erkannt + ' von ' + positiv.length + ' erkannt. Jetzt kann das Weckwort mit deiner Stimme nachtrainiert werden.');
+  } catch (e) {
+    console.warn(e);
+    const verboten = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+    fertig(verboten ? 'Nero lernen braucht das Mikrofon. Bitte erlauben (Safari: aA → Website-Einstellungen → Mikrofon).' : 'Nero lernen ging nicht: ' + (e.message || e));
+  }
+}
+$('#lernenstart').addEventListener('click', () => { ohrKontextBereit(); lernenAblauf(); });
 
 // ---------- Station: über Siri öffnen (…/nero/?gespraech), dann frei reden ----------
 // Siri-Kurzbefehl „URL öffnen“ mit ?gespraech: Bildschirm bleibt an, Nero hört sofort zu (Gesprächsmodus).
