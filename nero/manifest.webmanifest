@@ -1,0 +1,17 @@
+{
+  "name": "Nero",
+  "short_name": "Nero",
+  "description": "Nero, der Assistent von Antinight System",
+  "lang": "de",
+  "start_url": "./?gespraech",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#0A0A1A",
+  "theme_color": "#0A0A1A",
+  "icons": [
+    { "src": "nero-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "nero-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "nero-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
