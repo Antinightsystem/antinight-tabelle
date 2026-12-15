@@ -1560,7 +1560,7 @@ if (merk('gehirn') === 'github') {   // GitHub Models wurde am 30.07.2026 einges
   if (!merk('cf-adresse') && merk('github-weiterleitung')) merk('cf-adresse', merk('github-weiterleitung'));
   if (merk('darflesen-github') === '1') merk('darflesen-cloudflare', '1');
 }
-let gehirn = merk('gehirn') || 'gemini';
+let gehirn = merk('gehirn') || 'cloudflare';
 gehirnWahl.value = gehirn;
 let verlauf = [];
 function gehirnFelder() {
@@ -1642,8 +1642,8 @@ async function stromLesen(r, beiTeil, wache) {
 async function denken(frage, beiTeil) {
   const g = GEHIRN[gehirn];
   const key = g && (g.schluessel ? merk('schluessel-' + g.schluessel) : 'ohne');
-  if (!key) throw new Error('Für Antworten im ⚙ unter „Gehirn“ einen Schlüssel eintragen.');
-  if (gehirn === 'cloudflare' && !merk('cf-adresse')) throw new Error('Im ⚙ unter „Gehirn“ die Adresse deines Cloudflare Workers eintragen.');
+  if (!key) throw new Error('Für Antworten fehlt der Schlüssel: Im ⚙ unter „Gehirn“ „Cloudflare“ wählen und die Adresse deines Workers eintragen (oder einen Schlüssel für ' + gehirnWahl.selectedOptions[0]?.textContent + ').');
+  if (gehirn === 'cloudflare' && !merk('cf-adresse')) throw new Error('Im ⚙ unter „Gehirn“ die Adresse deines Cloudflare Workers eintragen (https://….workers.dev). Dieses Fenster hat noch keine Einstellungen.');
   // Stufe 3: Wissen aus dem Repository, aber nur, wenn dieses Gehirn nicht mit deinen Eingaben trainiert
   let rolle = NERO_ROLLE, wissenHinweis = '', klein = false;
   const darf = merk('darflesen-' + gehirn) === '1' && ghZugang();
@@ -1763,6 +1763,8 @@ function freischalten() {
 
 async function fragen(frage) {
   frage = (frage || '').trim();
+  // „Nero“ allein ist der Ruf, keine Frage: kurz bestätigen und weiter zuhören
+  if (frage && /^(hey|hallo|hi|okay|ok|na|du|sag mal)?[,\s]*nero[,.!?\s]*$/i.test(frage)) { $('#text').value = ''; aufwecken(); gefuehlSetzen('froh', 1500); Z.gespraech = true; stilleRunden = 0; status('Ja? Ich höre.'); setTimeout(zuhoerenStarten, 150); return; }
   if (!frage) { status('Tippe auf das Mikrofon oder schreib etwas.'); return; }
   $('#text').value = '';
   if (gehirn === 'aus') { zeigeAntwort(frage); return sprich(frage); }
