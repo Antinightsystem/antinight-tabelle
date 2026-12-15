@@ -96,9 +96,9 @@
     <label for="ghschluessel">GitHub-Schlüssel (Repository KI, Contents: Read and write)</label>
     <input id="ghschluessel" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
   </div>
-  <button id="wissenneu" class="klein" type="button">Wissen neu laden</button>
+  <button id="wissenneu" class="klein" type="button">Wissen jetzt aktualisieren (passiert sonst von selbst)</button>
   <button id="neuesgespraech" class="klein" type="button">Gespräch neu beginnen</button>
-  <p id="seitenstand" style="opacity:.6">Seitenstand: 2026-12-15 (4). Steht hier ein älteres Datum, die Seite neu laden.</p>
+  <p id="seitenstand" style="opacity:.6">Seitenstand: 2026-12-16 (5). Steht hier ein älteres Datum, die Seite neu laden.</p>
   <div id="mehr" hidden>
   <label for="form">Gestalt</label>
   <select id="form"><option value="nero">Nero mit Augen</option><option value="kugel">Glas-Kugel</option></select>
@@ -2078,7 +2078,8 @@ buehne.addEventListener('pointerdown', () => {
 });
 setTimeout(async () => {
   try { const alt = JSON.parse(localStorage.getItem('nero-gespraech-offen') || 'null'); if (alt && Date.now() - alt.zeit > 60000) await gedaechtnisSpeichern(alt); } catch (e) { }
-  if (ghZugang()) await einstellungenLaden(); else status('Einmal einrichten: ⚙ antippen und deinen GitHub-Schlüssel eintragen.');
+  if (ghZugang()) { await einstellungenLaden(); wissenLaden().then(wissenAnzeigen).catch(() => { }); }    // Wissen gleich beim Öffnen laden, ohne Tippen
+  else status('Einmal einrichten: ⚙ antippen und deinen GitHub-Schlüssel eintragen.');
   if (SIRI_START) { await Promise.race([begruessen(), new Promise(r => setTimeout(r, 6000))]).catch(() => { }); stationStarten(); }
   else begruessen();
 }, 1200);
